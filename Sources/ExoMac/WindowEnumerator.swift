@@ -16,7 +16,7 @@ public enum WindowEnumerator {
     /// main thread. Only for the "List Windows" report; window management reads through AccessibilityService.
     public static func snapshot() -> [WindowSnapshot] {
         let ownPID = ProcessInfo.processInfo.processIdentifier
-        let levels = WindowServer.levels()
+        let serverWindows = WindowServer.windows()
         var snapshots: [WindowSnapshot] = []
         for app in NSWorkspace.shared.runningApplications
         where app.processIdentifier != ownPID && app.activationPolicy != .prohibited {
@@ -27,7 +27,7 @@ public enum WindowEnumerator {
             let info = AppInfo(app)
             for window in appElement.elements(kAXWindowsAttribute) {
                 guard let number = window.windowNumber else { continue }
-                snapshots.append(WindowReader.snapshot(of: window, number: number, app: info, level: levels[number]))
+                snapshots.append(WindowReader.snapshot(of: window, number: number, app: info, server: serverWindows[number]))
             }
         }
         return snapshots

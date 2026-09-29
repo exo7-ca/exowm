@@ -23,7 +23,8 @@ struct AppInfo: Sendable {
 
 enum WindowReader {
     /// Reads a window's attributes. Every read is a round trip to the app, so call this off the main thread.
-    static func snapshot(of element: AXUIElement, number: UInt32, app: AppInfo, level: Int?) -> WindowSnapshot {
+    /// `server`: what the window server says about it; a window it doesn't know isn't on screen.
+    static func snapshot(of element: AXUIElement, number: UInt32, app: AppInfo, server: ServerWindow?) -> WindowSnapshot {
         WindowSnapshot(
             windowID: number,
             pid: app.pid,
@@ -37,7 +38,8 @@ enum WindowReader {
             isResizable: element.isSettable(kAXSizeAttribute),
             isMinimized: element.bool(kAXMinimizedAttribute) ?? false,
             isFullscreen: element.bool("AXFullScreen") ?? false,
-            level: level
+            level: server?.level,
+            isOnScreen: server?.isOnScreen ?? false
         )
     }
 }

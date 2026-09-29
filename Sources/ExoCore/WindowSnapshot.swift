@@ -22,6 +22,10 @@ public struct WindowSnapshot: Sendable, Equatable {
     public var isFullscreen: Bool
     /// The window server's stacking level: 0 for normal windows, `nil` if the window server didn't say.
     public var level: Int?
+    /// Shown on the current Space, as the window server sees it. Parked windows count: they're on
+    /// screen, just at its edge. Minimized windows, hidden apps' windows and windows an app made but
+    /// never showed don't.
+    public var isOnScreen: Bool
 
     public init(
         windowID: UInt32,
@@ -36,7 +40,8 @@ public struct WindowSnapshot: Sendable, Equatable {
         isResizable: Bool,
         isMinimized: Bool,
         isFullscreen: Bool,
-        level: Int? = 0
+        level: Int? = 0,
+        isOnScreen: Bool = true
     ) {
         self.windowID = windowID
         self.pid = pid
@@ -51,6 +56,7 @@ public struct WindowSnapshot: Sendable, Equatable {
         self.isMinimized = isMinimized
         self.isFullscreen = isFullscreen
         self.level = level
+        self.isOnScreen = isOnScreen
     }
 
     public var id: WindowID { WindowID(pid: pid, number: windowID) }

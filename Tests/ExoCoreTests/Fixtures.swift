@@ -15,7 +15,8 @@ func makeWindow(
     isResizable: Bool = true,
     isMinimized: Bool = false,
     isFullscreen: Bool = false,
-    level: Int? = 0
+    level: Int? = 0,
+    isOnScreen: Bool = true
 ) -> WindowSnapshot {
     WindowSnapshot(
         windowID: id,
@@ -30,6 +31,7 @@ func makeWindow(
         isResizable: isResizable,
         isMinimized: isMinimized,
         isFullscreen: isFullscreen,
-        level: level
+        level: level,
+        isOnScreen: isOnScreen
     )
 }

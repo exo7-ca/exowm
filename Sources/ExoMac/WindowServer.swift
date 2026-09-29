@@ -4,23 +4,33 @@
 import AppKit
 import CoreGraphics
 
+/// What the window server knows about a window.
+public struct ServerWindow: Sendable {
+    /// The stacking level: 0 for normal windows.
+    public let level: Int
+    /// Shown on the current Space; parked windows count (see `WindowSnapshot.isOnScreen`).
+    public let isOnScreen: Bool
+}
+
 /// What the window server itself says, as opposed to what apps report through Accessibility.
 public enum WindowServer {
-    /// The stacking level of every window, in one call. No permission needed (DESIGN.md §6.4).
-    public static func levels() -> [UInt32: Int] {
+    /// Every window there is, in one call; a window missing here no longer exists. No permission
+    /// needed (DESIGN.md §6.4).
+    public static func windows() -> [UInt32: ServerWindow] {
         let info = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
-        var levels: [UInt32: Int] = [:]
+        var windows: [UInt32: ServerWindow] = [:]
         for window in info {
-            if let number = window[kCGWindowNumber as String] as? Int, let level = window[kCGWindowLayer as String] as? Int {
-                levels[UInt32(number)] = level
+            if let number = window[kCGWindowNumber as String] as? Int, let server = ServerWindow(window) {
+                windows[UInt32(number)] = server
             }
         }
-        return levels
+        return windows
     }
 
-    public static func level(of window: UInt32) -> Int? {
-        let info = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(window)) as? [[String: Any]]
-        return info?.first?[kCGWindowLayer as String] as? Int
+    /// One window, or `nil` if it doesn't exist.
+    public static func window(_ number: UInt32) -> ServerWindow? {
+        let info = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(number)) as? [[String: Any]]
+        return info?.first.flatMap(ServerWindow.init)
     }
 
     /// How rounded the window server draws the window's corners: 16 pt for most windows on macOS 26.
@@ -32,6 +42,13 @@ public enum WindowServer {
               let radii = query.cornerRadii(iterator, 0)?.takeRetainedValue() as? [NSNumber]
         else { return nil }
         return radii.map(\.doubleValue).filter(\.isFinite).max()
+    }
+}
+
+extension ServerWindow {
+    fileprivate init?(_ info: [String: Any]) {
+        guard let level = info[kCGWindowLayer as String] as? Int else { return nil }
+        self.init(level: level, isOnScreen: info[kCGWindowIsOnscreen as String] as? Bool ?? false)
     }
 }
 

@@ -46,6 +46,15 @@ struct EligibilityTests {
         #expect(Eligibility.classify(makeWindow(level: nil)) == .tile)
     }
 
+    @Test func aWindowNeverShownIsIgnored() {
+        #expect(Eligibility.classify(makeWindow(isOnScreen: false)) == .ignore(.notOnScreen))
+        #expect(Eligibility.classify(makeWindow(subrole: "AXDialog", isOnScreen: false)) == .ignore(.notOnScreen))
+    }
+
+    @Test func aMinimizedWindowSaysSoRatherThanNotOnScreen() {
+        #expect(Eligibility.classify(makeWindow(isMinimized: true, isOnScreen: false)) == .ignore(.minimized))
+    }
+
     @Test func minimizedDialogIsIgnoredRatherThanFloated() {
         #expect(Eligibility.classify(makeWindow(subrole: "AXDialog", isMinimized: true)) == .ignore(.minimized))
     }

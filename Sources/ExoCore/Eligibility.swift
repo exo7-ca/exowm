@@ -16,6 +16,7 @@ public enum WindowDisposition: Sendable, Equatable {
         case minimized
         case fullscreen = "native fullscreen"
         case backgroundApp = "background app"
+        case notOnScreen = "not on screen"
         case notStandard = "not a standard window"
         case notResizable = "not resizable"
         case rule = "a rule"
@@ -33,13 +34,15 @@ public enum WindowDisposition: Sendable, Equatable {
 public enum Eligibility {
     /// The checks of DESIGN.md §3.6, in order. Windows off the normal level (always-on-top, desktop,
     /// menu bar) and windows of apps without a Dock icon are ignored rather than floated, because
-    /// floating windows get parked with their workspace. Rules (M3) will refine this.
+    /// floating windows get parked with their workspace. So are windows that aren't on screen: an
+    /// app can make a window it never shows, which would be an empty column.
     public static func classify(_ window: WindowSnapshot) -> WindowDisposition {
         if let level = window.level, level != 0 { return .ignore(.notNormalLevel) }
         guard window.role == "AXWindow" else { return .ignore(.notAWindow) }
         if window.isMinimized { return .ignore(.minimized) }
         if window.isFullscreen { return .ignore(.fullscreen) }
         guard window.appIsRegular else { return .ignore(.backgroundApp) }
+        guard window.isOnScreen else { return .ignore(.notOnScreen) }
         guard window.subrole == "AXStandardWindow" else { return .float(.notStandard) }
         guard window.isResizable else { return .float(.notResizable) }
         return .tile

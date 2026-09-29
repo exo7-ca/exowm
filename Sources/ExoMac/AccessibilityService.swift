@@ -49,8 +49,16 @@ public final class AccessibilityService {
         let observer: ObserverRef
     }
 
+    /// An app's own "terminated" flag, watched as well as NSWorkspace's notification, which doesn't
+    /// always come: Phone, launched in the background, quit without one.
+    private struct TerminationWatch {
+        let app: NSRunningApplication
+        let observation: NSKeyValueObservation
+    }
+
     private let queues: AppQueues
     private var apps: [pid_t: TrackedApp] = [:]
+    private var terminationWatches: [pid_t: TerminationWatch] = [:]
     private var elementsByWindow: [WindowID: AXRef] = [:]
     private var windowsByElement: [AXRef: WindowID] = [:]
     private var notificationTokens: [NSObjectProtocol] = []
@@ -88,14 +96,21 @@ public final class AccessibilityService {
         }
     }
 
-    /// Relists one app's windows and emits `.scanned`, unless the app doesn't answer.
+    /// Relists one app's windows and emits `.scanned`, unless the app doesn't answer. An app that
+    /// doesn't answer because it's gone is reported terminated.
     public func scan(_ pid: pid_t) {
         read(pid) { [weak self] windows in
+            guard let self else { return }
             guard let windows else {
-                Log.ax.notice("pid \(pid) didn't list its windows")
+                if NSRunningApplication(processIdentifier: pid)?.isTerminated ?? true {
+                    Log.ax.notice("pid \(pid) quit without NSWorkspace saying so")
+                    self.appTerminated(pid)
+                } else {
+                    Log.ax.notice("pid \(pid) didn't list its windows")
+                }
                 return
             }
-            self?.onEvent?(.scanned(pid, windows))
+            self.onEvent?(.scanned(pid, windows))
         }
     }
 
@@ -153,6 +168,16 @@ public final class AccessibilityService {
         let tracked = TrackedApp(info: AppInfo(app), element: element, observer: ObserverRef(observer: observer))
         apps[pid] = tracked
         Self.registerAppNotifications(tracked, refcon: Refcon(self), queue: queues.queue(for: pid))
+        let observation = app.observe(\.isTerminated) { [weak self] app, _ in
+            guard app.isTerminated else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.apps[pid] != nil else { return }
+                    self.appTerminated(pid)
+                }
+            }
+        }
+        terminationWatches[pid] = TerminationWatch(app: app, observation: observation)
     }
 
     /// Apps that just launched may not answer yet, so registration is retried a few times.
@@ -170,6 +195,11 @@ public final class AccessibilityService {
     }
 
     private func untrack(_ pid: pid_t) {
+        if let watch = terminationWatches.removeValue(forKey: pid) {
+            // Stop watching while the app object is certainly alive: AppKit crashes if a watched
+            // NSRunningApplication is torn down first.
+            withExtendedLifetime(watch.app) { watch.observation.invalidate() }
+        }
         guard let app = apps.removeValue(forKey: pid) else { return }
         CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(app.observer.observer), .defaultMode)
         for (window, element) in elementsByWindow where window.pid == pid {
@@ -177,6 +207,11 @@ public final class AccessibilityService {
             windowsByElement[element] = nil
         }
         queues.remove(pid)
+    }
+
+    private func appTerminated(_ pid: pid_t) {
+        untrack(pid)
+        onEvent?(.appTerminated(pid))
     }
 
     private func appLaunched(_ pid: pid_t) {
@@ -224,7 +259,7 @@ public final class AccessibilityService {
         for notification in windowNotifications {
             AXObserverAddNotification(app.observer.observer, element, notification as CFString, refcon.pointer)
         }
-        let snapshot = WindowReader.snapshot(of: element, number: number, app: app.info, level: WindowServer.level(of: number))
+        let snapshot = WindowReader.snapshot(of: element, number: number, app: app.info, server: WindowServer.window(number))
         return DiscoveredWindow(snapshot: snapshot, element: AXRef(element))
     }
 
@@ -258,14 +293,19 @@ public final class AccessibilityService {
         }
     }
 
-    /// Apps often finish setting a window up just after announcing it, so read it a moment later.
-    private func readNewWindow(_ element: AXRef) {
+    /// Apps often finish setting a window up just after announcing it, so read it a moment later,
+    /// and again for about a second while it isn't on screen yet.
+    private func readNewWindow(_ element: AXRef, attempt: Int = 1) {
         guard let pid = element.element.pid, let app = apps[pid] else { return }
         let refcon = Refcon(self)
-        queues.queue(for: pid).asyncAfter(deadline: .now() + 0.1) {
+        queues.queue(for: pid).asyncAfter(deadline: .now() + (attempt == 1 ? 0.1 : 0.25)) {
             guard let window = Self.readWindow(element.element, of: app, refcon: refcon) else { return }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    if !window.snapshot.isOnScreen, attempt < 5 {
+                        self.readNewWindow(element, attempt: attempt + 1)
+                        return
+                    }
                     self.remember(window)
                     self.onEvent?(.appeared(window))
                 }
@@ -295,8 +335,7 @@ public final class AccessibilityService {
             self?.appLaunched(pid)
         }
         observeApp(workspace, NSWorkspace.didTerminateApplicationNotification) { [weak self] pid in
-            self?.untrack(pid)
-            self?.onEvent?(.appTerminated(pid))
+            self?.appTerminated(pid)
         }
         observeApp(workspace, NSWorkspace.didActivateApplicationNotification) { [weak self] pid in
             self?.onEvent?(.appActivated(pid))

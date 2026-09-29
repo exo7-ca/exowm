@@ -744,6 +744,9 @@ final class WindowManager {
             let disposition = Eligibility.classify(window.snapshot, rules: rules)
             let floating = workspaces.isFloating(window.id)
             switch disposition {
+            case .ignore(.notOnScreen):
+                // A managed window caught mid-change stays; new ones join once they're shown.
+                break
             case .ignore:
                 remove(window.id)
             case .tile where floating, .float where workspaces.index(of: window.id) != nil && !floating:
@@ -892,8 +895,20 @@ final class WindowManager {
         rescanTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.isManaging else { return }
+                self.removeVanishedWindows()
                 self.accessibility.scanEveryApp()
             }
+        }
+    }
+
+    /// Windows the window server no longer has are gone, whether anyone said so or not: otherwise
+    /// they stay behind as empty columns.
+    private func removeVanishedWindows() {
+        let existing = WindowServer.windows()
+        guard !existing.isEmpty else { return }
+        for window in workspaces.tiledWindows + workspaces.floating.keys where existing[window.number] == nil {
+            Log.windows.notice("\(window, privacy: .public) no longer exists; removing it")
+            remove(window)
         }
     }
 }

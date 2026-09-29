@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** draft 0.9.1 · 2026-09-29 · living document · M0–M6 done; M7 moved to v2
+> **Status:** draft 0.9.2 · 2026-09-29 · living document · M0–M6 done; M7 moved to v2
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -137,7 +137,7 @@ These are checked after every state change in debug builds; a violation is a bug
 | Native fullscreen | Left to macOS (the window lives on its own Space). Its slot is kept and restored on exit. |
 | Maximise (exowm) | ⌥↩ makes the focused window cover the working area until you toggle it back. Nothing else moves. |
 | Moved by the mouse | A tiled window dragged by the user snaps back to its slot. Dragging to reorder may come later. |
-| App quits | All its windows leave. |
+| App quits | All its windows leave. exowm hears it from NSWorkspace and from the app's own `isTerminated` flag. An app that stops answering a rescan is checked for being gone, and every minute any window the window server no longer has is dropped: Phone quit without NSWorkspace saying so. |
 | Window recreated | Ghostty and browsers sometimes destroy and recreate a window. If the new one appears within a short grace period, it inherits the old slot (M9). |
 
 **Which windows exowm manages.** The checks run in this order:
@@ -145,8 +145,9 @@ These are checked after every state change in debug builds; a violation is a bug
 1. **Not on the window server's normal level (0): ignored.** This covers always-on-top windows (picture-in-picture video, meeting controls, floating palettes, apps set to "keep on top"), which stay visible on every workspace, and desktop or menu-bar windows. The level comes from the window server itself, in one call for all windows. So it doesn't depend on how each app describes its windows, and a slow app can't delay it.
 2. **Not role `AXWindow`, minimised, or in native fullscreen: ignored.**
 3. **Owned by an app without a Dock icon: ignored.** Examples: Notification Centre, menu-bar utilities, other window managers' overlays.
-4. **Not subrole `AXStandardWindow`, or not resizable: floats.** Examples: dialogs, panels, fixed-size windows.
-5. **Everything else is tiled.** Rules (M3) can override any of this.
+4. **Not on screen: ignored until it is.** An app can make a window it never shows (Phone, launched in the background, did), which would otherwise be an empty column. A new window that isn't showing yet is looked at again for about a second. A window already managed stays, even if a rescan catches it off screen. Parked windows count as on screen.
+5. **Not subrole `AXStandardWindow`, or not resizable: floats.** Examples: dialogs, panels, fixed-size windows.
+6. **Everything else is tiled.** Rules (M3) can override any of this.
 
 ### 3.7 Stack, pop and move
 
@@ -457,6 +458,8 @@ exowm uses one coordinate space everywhere: global, with the origin at the top-l
 | Docking, lid and sleep/wake changes arrive in bursts | Wait for them to settle, then rescan and redo the layout | M8 |
 | Windows move between screens while docking or undocking | Take every window back into the layout once the change settles | M8 |
 | Missed notifications | Rescan on triggers and on a slow timer | M1 |
+| Apps quit without NSWorkspace saying so (Phone) | Also watch each app's `isTerminated`; a rescan that gets no answer checks the app is still there; every minute, drop windows the window server no longer has | M6 fix |
+| Apps make windows they never show (Phone) | Only windows on screen join the strip | M6 fix |
 | exowm quits or crashes with windows parked | Unpark everything on quit; on relaunch, take the windows back; Rescue menu item | M1 |
 | 1-pt slivers visible or clickable at screen edges | Accept in v1; OmniWM-style edge masks later | After v1 |
 | Accessibility permission lost on every rebuild | Stable signing identity | M0 |
@@ -603,3 +606,4 @@ None right now.
 - *0.8 (2026-09-29): M5 done. SkyLight refuses to move other apps' windows (the spike), so windows animate through Accessibility: springs on strip positions, position-only writes every display frame, sizes once per change. `[animation]` settings; per-app queues described as built (§6.3).*
 - *0.9 (2026-09-29): M6 done. The focus border is a panel ordered right below the focused window with AppKit (SkyLight ordering not needed), with the window server's corner radius; it follows animations, hides when focus leaves the tiled windows, and blinks when a stack is refused. `[border]` settings. Floating windows get no ring.*
 - *0.9.1 (2026-09-29): tabbed columns moved to v2 (D6); M7 is skipped, and the milestone numbers stay as they were.*
+- *0.9.2 (2026-09-29): phantom columns fixed. Windows join only when on screen (§3.6); app quits are also caught through each app's `isTerminated`, rescans that get no answer, and a per-minute sweep of windows the window server no longer has. Found when Phone, launched in the background, left an empty column.*
