@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** draft 0.7 · 2026-09-29 · living document · M0–M4 done
+> **Status:** draft 0.8 · 2026-09-29 · living document · M0–M5 done
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -290,8 +290,8 @@ inputs: hotkeys · AX notifications · NSWorkspace · display changes · config 
 2. Controller ....... event → command(s); drops echoes of exowm's own writes and focus changes
 3. ExoCore.apply .... (state, command) → state                        [pure, unit-tested]
 4. ExoCore.layout ... state + display → target frames + overlays      [pure, unit-tested]
-5. Animator ......... display-link springs from rendered frames towards target frames
-6. Writers .......... positions: SkyLight batch moves · sizes, raise, focus: per-app AX threads
+5. Animator ......... display-link springs moving windows along the strip to their targets
+6. Writers .......... per-app AX queues: positions every frame · sizes, raise, focus as needed
 7. Overlays ......... focus border, tab bars, menu-bar item
   │
   └─▶ every write triggers AX notifications ("echoes") → back to 1, recognised in 2
@@ -306,10 +306,10 @@ This is a lighter version of OmniWM's pipeline (intake, world, effector, surface
 ### 6.3 Threads
 
 - **Main actor:** events, model, layout, animation ticks, overlays.
-- **One thread per app** (NSThread plus CFRunLoop, the pattern of OmniWM's `AppAXContext`): that app's Accessibility observers, window enumeration and writes.
-  - A hung app only stalls its own thread.
-  - Accessibility calls get a short timeout (`AXUIElementSetMessagingTimeout`, around 0.5 s, to be tuned).
-- **Latest wins:** each window has a one-slot mailbox for pending writes. A new target replaces one that hasn't been sent yet, so a slow app lags behind instead of piling up a queue.
+- **One serial queue per app:** that app's window enumeration and writes. Accessibility observers deliver their notifications on the main run loop.
+  - A hung app only stalls its own queue.
+  - Accessibility calls get a short timeout (`AXUIElementSetMessagingTimeout`, 1 s).
+- **Latest wins:** each window has a one-slot mailbox for pending writes. A new target replaces one that hasn't been sent yet, so a slow app lags behind instead of piling up a queue. During animations, a slow app skips frames instead of falling behind.
 
 ### 6.4 Talking to macOS
 
@@ -329,9 +329,10 @@ This is a lighter version of OmniWM's pipeline (intake, world, effector, surface
 - **`_AXUIElementGetWindow`:** gets a window's ID from its Accessibility element.
 - **`_SLPSSetFrontProcessWithOptions` + `SLPSPostEventRecordTo`:** focus exactly one window without bringing all of its app's windows forward.
 - **SkyLight window list and Space layout** (`SLSCopyManagedDisplaySpaces`, `SLSCopySpacesForWindows`).
-- **SkyLight batch moves** (`SLSTransactionMoveWindowWithGroup`, `SLSMoveWindow`).
+- **SkyLight batch moves** (`SLSTransactionMoveWindowWithGroup`, `SLSMoveWindow`): **not used**.
   - OmniWM moves window positions this way instead of asking each app through Accessibility (`AXManager+FrameVisibility.swift` → `batchMoveWindows`).
-  - This could make animation much smoother. It gets tested in a spike in M5.
+  - The M5 spike found that exowm can't move other apps' windows this way: `SLSMoveWindow` returns error 1000, and transaction moves are silently ignored.
+  - It didn't matter: Accessibility moves took 0.2–1.6 ms on average (Firefox 0.2–0.3, Claude 0.3, VS Code 0.5, Ghostty 1.6), at worst about 8 ms. That leaves time to spare in a 60 or 120 Hz frame.
 - **`SLSTransactionOrderWindow`:** keeps the focus border ordered right below its window.
 
 ### 6.5 Writing frames and ignoring echoes
@@ -340,19 +341,22 @@ This is a lighter version of OmniWM's pipeline (intake, world, effector, surface
 - **Skipping:** writes within 0.5 pt of the last written frame are skipped.
 - **Order:** position, then size, then read back. Moving first lets the new size fit where the window is going (Firefox shrinks a window that would run off the bottom of the screen). If the window still isn't right, one more position–size–position pass, Rectangle's order, catches apps that shift themselves while resizing.
 - **Verifying:** apps round sizes (terminal cell grids) or refuse them (built-in minimum sizes). Differences up to 16 pt are accepted. A window that stays wider than asked teaches exowm its minimum width (§3.3); other refusals are left alone (v2).
-- **Chromium and Electron apps** may turn on `AXEnhancedUserInterface`, which makes their windows animate when moved. exowm switches it off around writes, a known trick from Rectangle and yabai.
+- **Chromium and Electron apps** may turn on `AXEnhancedUserInterface`, which makes their windows animate when moved. exowm switches it off around writes, a known trick from Rectangle and yabai. Checking it costs a round trip, so animation steps rely on what the app's last resize found.
+- **Animation steps** only set the position: they aren't read back or reported. A step that arrives while a full frame is still waiting takes that frame's place but keeps its size.
 - **Frame echoes:** moved or resized notifications that match a pending or last-written frame come from exowm and are ignored. Anything else means the user or the app moved the window, and exowm puts it back.
 - **Focus echoes:** before focusing a window, exowm records an intent (the window plus a deadline of about 0.5 s). A matching focus notification confirms the intent instead of counting as a user action. This is a simplified version of OmniWM's `IntentLedger`.
 - **Drift:** some apps move themselves back on-screen. A parked window found away from its parked frame is parked again, like OmniWM's "repair park".
 
 ### 6.6 Animation
 
-- **Clock:** a `CADisplayLink` on the managed display (`NSScreen.displayLink`): 60 Hz on the LG, 120 Hz on the built-in screen. It is recreated when the display changes, and runs only while something is moving.
-- **Motion:** every tiled window has a position spring towards its target frame (OmniWM's `SpringAnimation`: critically damped, stiffness 800). A layout change retargets the springs while keeping their velocity. Scrolling is just all targets shifting together.
-- **Sizes** are applied once, at the start of a change, rather than every frame, because each resize makes the app redo its layout. Revisit after M5.
-- **Leaving and entering:** a window leaving the viewport follows its spring until it is out of view, then parks. A window entering the viewport starts from the screen edge.
-- **Writers:** positions go through SkyLight batch moves if the spike works, and through the per-app Accessibility threads otherwise.
-- **Off switch:** with `animation.enabled = false` or macOS Reduce Motion on, frames jump straight to their targets.
+- **Clock:** a `CADisplayLink` on the managed display (`NSScreen.displayLink`) at the display's full rate: 60 Hz on the LG, 120 Hz on the built-in screen. Each tick carries the time its frame will be shown, and the springs are sampled for that moment. The clock runs only while something is moving, and follows the new main display after a display change.
+- **Motion:** each moving window has a spring for x and one for y (OmniWM's `SpringAnimation`, imported unchanged: critically damped, stiffness 800, which takes about ⅓ s). A new command during a glide starts from where the window is and keeps its speed, so quick repeated presses blend into one motion. Scrolling is just every target shifting together.
+- **Along the strip:** the springs move a window's position on the strip, before parking (`Layout.frames`). Each frame, a window that is entirely off the screen is parked at the edge (`Layout.placement`). So windows entering or leaving the screen move with their neighbours, and stop at the edge.
+- **Sizes** change once, at the start, where the window is, because each resize makes the app redo its layout. The window is kept above the bottom of the screen, where Firefox would shrink it. On arrival, the full frame is written and read back, as without animation (§6.5), which is also when minimum widths are learned.
+- **What glides:** commands, focus following a click or ⌘-Tab, windows joining or leaving the strip, config changes, and snapping back after a drag. **Instant:** workspace switches (Q12), startup, display changes, and hidden workspaces.
+- **Writers:** positions go through the per-app Accessibility queues (SkyLight moves are refused, §6.4). A slow app skips frames rather than falling behind (§6.3).
+- **Settings:** `stiffness` (50–5000; higher is faster) and `damping_ratio` (0.1–2; 1 stops without overshooting, lower bounces).
+- **Off switch:** with `animation.enabled = false` or macOS Reduce Motion on, windows jump straight to their targets.
 
 ### 6.7 Overlays
 
@@ -433,7 +437,8 @@ exowm uses one coordinate space everywhere: global, with the origin at the top-l
 |---|---|---|
 | Windows can't be fully off-screen | Park them as a 1-pt sliver at an edge | M1 |
 | Apps move themselves back on-screen | Re-park on drift | M4 |
-| Slow or hung apps block Accessibility calls | Per-app threads, timeouts, latest-wins mailbox | M1 (threads), M5 (mailbox) |
+| Slow or hung apps block Accessibility calls | Per-app queues, timeouts, latest-wins mailbox | M1 (queues), M5 (mailbox) |
+| SkyLight won't move other apps' windows | Animate with Accessibility: position-only writes every frame, sizes once per change | M5 |
 | Apps round or refuse sizes | Accept small differences; learn minimum widths and widen the column; other refusals are left alone (v2) | M1 |
 | exowm's own moves and focus changes come back as events | Frame and focus echo filters | M1 |
 | Activating an app raises all its windows | Single-window focus through a private API | M1 |
@@ -458,11 +463,11 @@ Source: [OmniNull/OmniWM](https://github.com/OmniNull/OmniWM). Its [architecture
 
 | OmniWM file | Used for | Changes needed |
 |---|---|---|
-| `Core/Animation/SpringAnimation.swift` | Springs | None |
+| `Core/Animation/SpringAnimation.swift` | Springs | Imported unchanged in M5; a small stand-in provides its `clamped(to:)` helper |
 | `Core/Layout/Niri/NiriConstraintSolver.swift` | v2: splitting a column's height within min/max sizes | Replace `NodeId` |
 | `Core/Layout/SideHiding.swift` | Not needed with one display (D9): parking is two lines in `Layout.swift` | — |
 | `Core/PrivateAPIs.swift` | Window IDs, single-window focus | Imported unchanged in M1; a small stand-in logs its diagnostics calls, and exowm links the private SkyLight framework |
-| `Core/SkyLight/` (subset) | Window list, Spaces, batch moves, window ordering | Drop the tracing hooks; keep the fallbacks |
+| `Core/SkyLight/` (subset) | Window list, Spaces, window ordering (batch moves are refused to exowm, §6.4) | Drop the tracing hooks; keep the fallbacks |
 | `Core/Ax/` | Reference for per-app threads and frame verification | Re-implement, much smaller |
 | `Core/Border/`, `Core/Surface/TabRail*` | Reference for the focus border and tab bar | Re-implement or copy pieces |
 | `Scripts/omniwm-dev.sh` | Building, signing and installing the dev app | Rename, simplify |
@@ -523,7 +528,7 @@ Source: [OmniNull/OmniWM](https://github.com/OmniNull/OmniWM). Its [architecture
 | ✅ M2 Stacks | 1–3 windows per column; stack, pop, move; reorder; focus ↑/↓; heights by weight; refusing a fourth window | Stacking feels right |
 | ✅ M3 Config | TOML with live reload; keys, gaps, widths, rules; layout survives exowm restarts (same window IDs) | Saving the file changes behaviour instantly |
 | ✅ M4 Workspaces | 1–9 with switch, send, back-and-forth; parking hidden workspaces; following ⌘-Tab; drift repair; menu-bar indicator | Your ⌥1–9 workflow works |
-| M5 Animation | Spike SkyLight vs Accessibility moves; display link; springs; mailboxes | Scrolling looks smooth on both screens |
+| ✅ M5 Animation | Spike SkyLight vs Accessibility moves; display link; springs; mailboxes | Scrolling looks smooth on both screens |
 | M6 Focus border | Border panel that follows the animation | The border tracks the focused window mid-animation |
 | M7 Tabbed columns | Tabbed mode, tab bar overlay, click to switch | ⌥T flips a stack to tabs and back |
 | M8 Dock and undock | Display swap, re-layout, display-link switch, ignoring a briefly connected second display | Undocking and re-docking never break the layout |
@@ -588,3 +593,4 @@ None right now.
 - *0.5 (2026-09-29): M2 done. Columns remember their last-focused window; height nudges and balance defined; refusals beep until M6; frames are written position first (§6.5).*
 - *0.6 (2026-09-29): M3 done. config.toml with live reload (layout, keys, rules), how problems are handled, starter file, saved layout; `reveal = "center"`; the window list shows bundle IDs.*
 - *0.7 (2026-09-29): M4 done. Floating windows park with their workspace; sent windows keep their width; minimized and hidden windows return to their own workspace; following focus settles for a second after a switch; "previous workspace" has no default key; state.json version 2.*
+- *0.8 (2026-09-29): M5 done. SkyLight refuses to move other apps' windows (the spike), so windows animate through Accessibility: springs on strip positions, position-only writes every display frame, sizes once per change. `[animation]` settings; per-app queues described as built (§6.3).*

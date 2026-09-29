@@ -2,7 +2,7 @@
 
 A personal scrolling window manager for macOS. Windows live on an endless strip of columns, each holding 1–3 windows. [DESIGN.md](DESIGN.md) has the full design.
 
-**Status: milestone M4 (workspaces).** exowm lays out the windows of the main display as a scrolling strip of columns, each holding 1–3 windows, on nine workspaces.
+**Status: milestone M5 (animations).** exowm lays out the windows of the main display as a scrolling strip of columns, each holding 1–3 windows, on nine workspaces. Windows glide into place on springs.
 
 | Key | Action |
 |---|---|
@@ -23,7 +23,7 @@ A personal scrolling window manager for macOS. Windows live on an endless strip 
 | ⌃⌥Tab | Back to the previous workspace |
 | ⌥⌘→ | Next workspace |
 
-A column holds at most 3 windows; stacking into a full one beeps. The menu-bar item shows the current workspace (a label from the config, or its number) and switches workspaces from its menu; focusing a window on another workspace, by clicking it or with ⌘-Tab, switches there.
+A column holds at most 3 windows; stacking into a full one beeps. Scrolling, moving, stacking and resizing glide, in about a third of a second; switching workspaces is instant. `[animation]` in the config tunes the springs or turns them off, and so does macOS's Reduce Motion setting. The menu-bar item shows the current workspace (a label from the config, or its number) and switches workspaces from its menu; focusing a window on another workspace, by clicking it or with ⌘-Tab, switches there.
 
 Everything, keys included, can be changed in `~/.config/exowm-dev/config.toml` (**Open Config…** in the menu); changes apply on save, and exowm writes a starter file listing every setting and command the first time it runs. The layout survives exowm restarts. **Pause** in the menu-bar item moves every window back on screen and stops managing them; **Quit** does the same before exiting. exowm also pauses by itself while another tiling window manager (OmniWM, AeroSpace, Amethyst, yabai) runs.
 
@@ -50,8 +50,8 @@ If the permission ever looks granted but exowm says it isn't (for example after 
 
 | Path | What |
 |---|---|
-| `Sources/ExoCore` | Pure Swift: model, rules, layout. No AppKit, fully unit-tested. |
-| `Sources/ExoMac` | macOS glue: Accessibility observers and frame writes (one queue per app), window focus, hotkeys, window-server levels. `PrivateAPIs.swift` comes unchanged from OmniWM (see NOTICE). |
+| `Sources/ExoCore` | Pure Swift: model, rules, layout, window motion. No AppKit, fully unit-tested. `SpringAnimation.swift` comes unchanged from OmniWM (see NOTICE). |
+| `Sources/ExoMac` | macOS glue: Accessibility observers and frame writes (one queue per app), the display clock, window focus, hotkeys, window-server levels. `PrivateAPIs.swift` comes unchanged from OmniWM (see NOTICE). |
 | `Sources/exowm` | The menu-bar app and `WindowManager`, the controller that ties it together. |
 | `Scripts/dev.sh` | Builds, bundles, signs, installs and launches the dev app. |
 

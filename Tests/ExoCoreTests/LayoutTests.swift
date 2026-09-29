@@ -51,6 +51,18 @@ struct LayoutTests {
         #expect(placements[window(3)] == Placement(frame: CGRect(x: 3007, y: 46, width: 981, height: 1630), isParked: true))
     }
 
+    @Test func stripFramesRunPastTheScreenEdgesUntilParked() throws {
+        let frames = Layout.frames(for: workspace(widths: [0.5, 0.5, 1.0 / 3], selected: 0), area: lg, settings: settings)
+        let third = try #require(frames[window(3)])
+        #expect(third == CGRect(x: 3008, y: 46, width: 981, height: 1630))
+        #expect(Layout.placement(third, area: lg) == Placement(frame: CGRect(x: 3007, y: 46, width: 981, height: 1630), isParked: true))
+
+        let offLeft = CGRect(x: -2000, y: 46, width: 981, height: 1630)
+        #expect(Layout.placement(offLeft, area: lg).frame.minX == -980)
+        let partlyShown = CGRect(x: -500, y: 46, width: 981, height: 1630)
+        #expect(Layout.placement(partlyShown, area: lg) == Placement(frame: partlyShown, isParked: false))
+    }
+
     @Test func revealScrollsJustEnoughToShowTheFocusedColumn() {
         let strip = revealed(workspace(widths: [0.5, 0.5, 1.0 / 3], selected: 2))
         #expect(abs(strip.scrollOffset - 997.33) < 0.01)

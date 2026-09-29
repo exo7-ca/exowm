@@ -26,6 +26,11 @@ extension Config {
         # wrap_focus = true                         # focus wraps from the last column to the first
         # single_window = "fill"                    # a lone window fills the screen ("fill"), or not ("keep")
 
+        [animation]
+        # enabled = true                            # macOS "Reduce motion" turns animations off too
+        # stiffness = 800                           # higher is faster
+        # damping_ratio = 1.0                       # 1 stops without overshooting; lower bounces
+
         [workspaces]
         # count = 9                                 # how many of workspaces 1-9 the keys and menu offer
 

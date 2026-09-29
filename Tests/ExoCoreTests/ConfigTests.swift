@@ -26,6 +26,7 @@ struct ConfigTests {
         let (config, warnings) = try parse(Config.starterFile)
         #expect(warnings.isEmpty)
         #expect(config.layout == LayoutSettings())
+        #expect(config.animation == AnimationSettings())
         #expect(config.keyBindings == Config().keyBindings)
         #expect(config.rules.map(\.bundleID) == ["com.mitchellh.ghostty", "com.apple.finder"])
     }
@@ -100,12 +101,36 @@ struct ConfigTests {
         let (_, warnings) = try parse("""
         [layout]
         tab_bar_height = 24
-        [animation]
-        enabled = true
         [border]
         width = 5
         """)
         #expect(warnings.isEmpty)
+    }
+
+    @Test func animationSettingsAreRead() throws {
+        let (config, warnings) = try parse("""
+        [animation]
+        enabled = false
+        stiffness = 1200
+        damping_ratio = 0.8
+        """)
+        #expect(warnings.isEmpty)
+        #expect(config.animation == AnimationSettings(enabled: false, stiffness: 1200, dampingRatio: 0.8))
+    }
+
+    @Test func badAnimationSettingsAreSkippedWithAWarning() throws {
+        let (config, warnings) = try parse("""
+        [animation]
+        stiffness = 10
+        damping_ratio = 0
+        speed = 2
+        """)
+        #expect(config.animation == AnimationSettings())
+        #expect(warnings == [
+            "unknown setting \"animation.speed\"",
+            "animation.stiffness must be between 50 and 5000",
+            "animation.damping_ratio must be between 0.1 and 2",
+        ])
     }
 
     @Test func workspaceCountAndLabelsAreRead() throws {

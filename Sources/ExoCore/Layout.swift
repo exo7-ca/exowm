@@ -65,37 +65,56 @@ public enum Layout {
         settings: LayoutSettings,
         minimumWidths: [WindowID: Double] = [:]
     ) -> [WindowID: Placement] {
-        let screen = area
+        frames(for: workspace, area: area, settings: settings, minimumWidths: minimumWidths).mapValues {
+            placement($0, area: area)
+        }
+    }
+
+    /// Where every window of the workspace sits on the strip at its current scroll offset, before
+    /// parking: windows of columns outside the screen lie beyond its edges. Animations move windows
+    /// along the strip (DESIGN.md §6.6).
+    public static func frames(
+        for workspace: Workspace,
+        area: CGRect,
+        settings: LayoutSettings,
+        minimumWidths: [WindowID: Double] = [:]
+    ) -> [WindowID: CGRect] {
         let area = area.insetBy(dx: settings.outerGap, dy: settings.outerGap)
         let gap = settings.gap
 
         if fillsWorkingArea(workspace, settings), let window = workspace.columns.first?.windows.first {
-            return [window: Placement(frame: rounded(area.insetBy(dx: gap, dy: gap)), isParked: false)]
+            return [window: rounded(area.insetBy(dx: gap, dy: gap))]
         }
 
         let widths = columnWidths(workspace, areaWidth: area.width, gap: gap, minimumWidths: minimumWidths)
         let starts = columnStarts(widths, gap: gap)
-        var placements: [WindowID: Placement] = [:]
+        var frames: [WindowID: CGRect] = [:]
         for (index, column) in workspace.columns.enumerated() {
-            var frame = rounded(CGRect(
+            let frame = rounded(CGRect(
                 x: area.minX + gap + starts[index] - workspace.scrollOffset,
                 y: area.minY + gap,
                 width: widths[index],
                 height: area.height - 2 * gap
             ))
-            var isParked = true
-            if frame.maxX <= screen.minX {
-                frame.origin.x = screen.minX - frame.width + parkedSliver
-            } else if frame.minX >= screen.maxX {
-                frame.origin.x = screen.maxX - parkedSliver
-            } else {
-                isParked = false
-            }
             for (window, windowFrame) in stack(column, in: frame, gap: gap) {
-                placements[window] = Placement(frame: windowFrame, isParked: isParked)
+                frames[window] = windowFrame
             }
         }
-        return placements
+        return frames
+    }
+
+    /// Where a window at `frame` on the strip goes: there, unless it's entirely off the screen, in
+    /// which case it's parked at the nearest edge.
+    public static func placement(_ frame: CGRect, area: CGRect) -> Placement {
+        var parked = frame
+        if frame.maxX <= area.minX {
+            parked.origin.x = area.minX - frame.width + parkedSliver
+        } else if frame.minX >= area.maxX {
+            parked.origin.x = area.maxX - parkedSliver
+        } else {
+            return Placement(frame: frame, isParked: false)
+        }
+        return Placement(frame: parked, isParked: true)
     }
 
     /// Splits a column top to bottom: the height left after the gaps between windows is shared out

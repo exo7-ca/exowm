@@ -52,6 +52,9 @@ final class WindowManager {
             MainActor.assumeIsolated { self?.record(outcomes) }
         }
     }
+    /// Windows gliding to their new places, stepped on every refresh of the display (DESIGN.md §6.6).
+    private let motion = WindowMotion()
+    private lazy var clock = DisplayClock { [weak self] time in self?.tick(time) }
 
     private var workspaces = Workspaces()
     /// The workspace on screen.
@@ -68,6 +71,11 @@ final class WindowManager {
     /// The last placement sent to each window, and where the window really ended up.
     private var targets: [WindowID: Placement] = [:]
     private var settled: [WindowID: CGRect] = [:]
+    /// Where each window of the shown workspace is headed on the strip, before parking: its next
+    /// animation starts from there.
+    private var strip: [WindowID: CGRect] = [:]
+    /// The origin each moving window was last sent to.
+    private var rendered: [WindowID: CGPoint] = [:]
     /// Widths windows refused to go below; their columns are made at least this wide (DESIGN.md D11).
     private var minimumWidths: [WindowID: Double] = [:]
     private var appNames: [WindowID: String] = [:]
@@ -108,6 +116,7 @@ final class WindowManager {
         let keysChanged = config.keyBindings != keyBindings
         let rulesChanged = config.rules != rules
         settings = config.layout
+        motion.settings = config.animation
         rules = config.rules
         keyBindings = config.keyBindings
         workspaceCount = config.workspaceCount
@@ -224,7 +233,7 @@ final class WindowManager {
             for window in floating where self.workspaces.floating[window.id] != self.workspaces.active {
                 self.parkFloating(window.id, from: window.snapshot.frame)
             }
-            self.relayout()
+            self.relayout(animated: false)
         }
         guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
             finish(nil)
@@ -237,6 +246,7 @@ final class WindowManager {
         stateStore.saveNow(savedState)
         isManaging = false
         hotkeys.unregisterAll()
+        finishAnimations()
         unparkAll()
         resetFrames()
         Log.layout.notice("stopped managing; parked windows moved back on screen")
@@ -254,9 +264,22 @@ final class WindowManager {
         }
     }
 
+    /// Sends windows still gliding straight to where they were going.
+    private func finishAnimations() {
+        for window in motion.stopAll() {
+            guard let target = targets[window], let element = accessibility.element(for: window) else { continue }
+            writer.write(target.frame, to: window, element: element)
+        }
+        clock.stop()
+    }
+
     private func resetFrames() {
+        motion.stopAll()
+        clock.stop()
         targets = [:]
         settled = [:]
+        strip = [:]
+        rendered = [:]
         minimumWidths = [:]
         lastWrite = [:]
         driftChecks = []
@@ -358,7 +381,7 @@ final class WindowManager {
             }
         }
         if let window, workspace.contains(window) { workspace.select(window) }
-        relayout()
+        relayout(animated: false)
         if window == nil { focusSelection() }
         Log.layout.info("showing workspace \(index + 1)")
     }
@@ -416,28 +439,86 @@ final class WindowManager {
 
     // MARK: Layout
 
-    /// Scrolls to reveal the selection, then sends every tiled window whose placement changed to the
-    /// writer. Windows of hidden workspaces keep their usual size, parked at the right edge.
-    private func relayout() {
+    /// Scrolls to reveal the selection, then sends every tiled window whose placement changed on its
+    /// way: windows of the shown workspace glide there (DESIGN.md §6.6), unless `animated` is false or
+    /// animations are off. Windows of hidden workspaces keep their usual size, parked at the right edge.
+    private func relayout(animated: Bool = true) {
         guard isManaging, let area else { return }
         workspace.scrollOffset = Layout.revealOffset(
             for: workspace, area: area, settings: settings, minimumWidths: minimumWidths
         )
+        let animate = animated && motion.settings.enabled && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let now = clock.now
         for (index, space) in workspaces.spaces.enumerated() {
             let shown = index == workspaces.active
-            for (window, placement) in Layout.placements(
+            for (window, frame) in Layout.frames(
                 for: space, area: area, settings: settings, minimumWidths: minimumWidths
             ) {
+                let placement = Layout.placement(frame, area: area)
                 let target = shown ? placement : Layout.hidden(placement, area: area)
-                guard targets[window] != target, let element = accessibility.element(for: window) else { continue }
+                let previous = strip[window]
+                strip[window] = shown ? frame : nil
+                // A moving window keeps up with the strip, even when it's heading for the same parking spot.
+                let retarget = motion.isMoving(window) && strip[window] != previous
+                guard targets[window] != target || retarget,
+                      let element = accessibility.element(for: window) else { continue }
                 targets[window] = target
                 lastWrite[window] = .now
-                writer.write(target.frame, to: window, element: element)
+                if animate, shown, let previous {
+                    glide(window, element: element, from: previous, to: frame, at: now, in: area)
+                } else {
+                    motion.stop(window)
+                    rendered[window] = nil
+                    writer.write(target.frame, to: window, element: element)
+                }
             }
         }
+        if motion.isMoving { clock.start() }
         status = .managing(windows: workspaces.tiledWindows.count + workspaces.floating.count)
         updateSummary()
         stateStore.save(savedState)
+    }
+
+    /// Starts `window` along the strip from where it is to `frame`. Its size changes once, at the
+    /// start: many apps are slow to resize but quick to move (DESIGN.md §6.6).
+    private func glide(
+        _ window: WindowID, element: AXRef, from previous: CGRect, to frame: CGRect, at time: TimeInterval, in area: CGRect
+    ) {
+        var origin = motion.origin(of: window, at: time) ?? previous.origin
+        if previous.size != frame.size {
+            // Kept above the bottom of the screen: apps like Firefox shrink a window that would run off it.
+            origin.y = max(min(origin.y, area.maxY - frame.height), area.minY)
+            let resized = Layout.placement(CGRect(origin: origin, size: frame.size), area: area).frame
+            writer.write(
+                CGRect(x: resized.minX.rounded(), y: resized.minY.rounded(), width: resized.width, height: resized.height),
+                to: window, element: element
+            )
+        }
+        motion.move(window, from: origin, to: frame.origin, at: time)
+    }
+
+    /// One display frame: each moving window steps to where its spring is, parked if that's off the
+    /// screen. On arrival it gets its whole frame, read back like any other write.
+    private func tick(_ time: TimeInterval) {
+        guard isManaging, let area else {
+            clock.stop()
+            return
+        }
+        for step in motion.step(to: time) {
+            guard let target = targets[step.window], let element = accessibility.element(for: step.window) else { continue }
+            lastWrite[step.window] = .now
+            if step.arrived {
+                rendered[step.window] = nil
+                writer.write(target.frame, to: step.window, element: element)
+            } else {
+                let frame = Layout.placement(CGRect(origin: step.origin, size: target.frame.size), area: area).frame
+                let origin = CGPoint(x: frame.minX.rounded(), y: frame.minY.rounded())
+                if rendered.updateValue(origin, forKey: step.window) != origin {
+                    writer.move(step.window, to: origin, element: element)
+                }
+            }
+        }
+        if !motion.isMoving { clock.stop() }
     }
 
     private var savedState: SavedState {
@@ -511,7 +592,11 @@ final class WindowManager {
         case .screensChanged:
             area = ScreenGeometry.workingArea()
             targets = targets.filter { workspaces.isFloating($0.key) }
-            relayout()
+            motion.stopAll()
+            strip = [:]
+            rendered = [:]
+            clock.reset()
+            relayout(animated: false)
         }
     }
 
@@ -560,8 +645,11 @@ final class WindowManager {
         if rememberingHome { homes[window] = home }
         let wasSelected = home == workspaces.active && workspace.selection == window
         workspaces.remove(window)
+        motion.stop(window)
         targets[window] = nil
         settled[window] = nil
+        strip[window] = nil
+        rendered[window] = nil
         minimumWidths[window] = nil
         appNames[window] = nil
         lastWrite[window] = nil
@@ -669,7 +757,7 @@ final class WindowManager {
     private func checkDrift(_ window: WindowID) {
         accessibility.frame(of: window) { [weak self] frame in
             guard let self else { return }
-            guard self.isManaging, let frame, let target = self.targets[window] else {
+            guard self.isManaging, let frame, let target = self.targets[window], !self.motion.isMoving(window) else {
                 self.driftChecks.remove(window)
                 return
             }
@@ -701,6 +789,8 @@ final class WindowManager {
         if workspaces.isFloating(window) {
             parkFloating(window, from: frame)
         } else {
+            // Glides back from where it was left.
+            if workspaces.index(of: window) == workspaces.active { strip[window] = frame }
             targets[window] = nil
             relayout()
         }

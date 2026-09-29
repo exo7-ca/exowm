@@ -4,10 +4,11 @@
 import Foundation
 import TOML
 
-/// What config.toml sets (DESIGN.md §6.8). Sections for later milestones (`[animation]`,
-/// `[border]`, `[workspaces]`) are accepted but not read yet.
+/// What config.toml sets (DESIGN.md §6.8). Sections for later milestones (`[border]`) are accepted
+/// but not read yet.
 public struct Config: Equatable, Sendable {
     public var layout = LayoutSettings()
+    public var animation = AnimationSettings()
     public var keyBindings: [KeyBinding: Command]
     public var rules: [WindowRule] = []
     /// How many workspaces the keys and menu offer, from 1.
@@ -41,6 +42,9 @@ public struct Config: Equatable, Sendable {
         }
         if let workspaces = file.workspaces {
             workspaces.apply(to: &config, warnings: &warnings)
+        }
+        if let animation = file.animation {
+            animation.apply(to: &config.animation, warnings: &warnings)
         }
         return (config, warnings)
     }
@@ -117,6 +121,7 @@ private struct ConfigFile: Decodable {
     var keys: KeysSection?
     var rules: [RuleSection]?
     var workspaces: WorkspacesSection?
+    var animation: AnimationSection?
     var unknownKeys: [String]
 
     init(from decoder: any Decoder) throws {
@@ -125,9 +130,11 @@ private struct ConfigFile: Decodable {
         keys = try container.value("keys")
         rules = try container.value("rules")
         workspaces = try container.value("workspaces")
+        animation = try container.value("animation")
         unknownKeys = container.unknownKeys(known: Self.known, prefix: "")
             + (layout?.unknownKeys ?? [])
             + (workspaces?.unknownKeys ?? [])
+            + (animation?.unknownKeys ?? [])
             + (rules ?? []).flatMap(\.unknownKeys)
     }
 }
@@ -282,6 +289,43 @@ private struct RuleSection: Decodable {
             }
         }
         return rule
+    }
+}
+
+private struct AnimationSection: Decodable {
+    static let known: Set = ["enabled", "stiffness", "damping_ratio"]
+
+    var enabled: Bool?
+    var stiffness: Double?
+    var dampingRatio: Double?
+    var unknownKeys: [String]
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: AnyKey.self)
+        enabled = try container.value("enabled")
+        stiffness = try container.value("stiffness")
+        dampingRatio = try container.value("damping_ratio")
+        unknownKeys = container.unknownKeys(known: Self.known, prefix: "animation.")
+    }
+
+    func apply(to settings: inout AnimationSettings, warnings: inout [String]) {
+        if let enabled {
+            settings.enabled = enabled
+        }
+        if let stiffness {
+            if (50 ... 5000).contains(stiffness) {
+                settings.stiffness = stiffness
+            } else {
+                warnings.append("animation.stiffness must be between 50 and 5000")
+            }
+        }
+        if let dampingRatio {
+            if (0.1 ... 2).contains(dampingRatio) {
+                settings.dampingRatio = dampingRatio
+            } else {
+                warnings.append("animation.damping_ratio must be between 0.1 and 2")
+            }
+        }
     }
 }
 
