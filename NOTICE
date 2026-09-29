@@ -15,6 +15,14 @@ Sources/ExoMac/PrivateAPIs.swift
             Sources/ExoMac/FallbackFiringRecorder.swift, an exowm stand-in
             that logs them.
 
+Sources/ExoCore/SpringAnimation.swift
+  From:     OmniWM, https://github.com/OmniNull/OmniWM
+            commit d10c4a8d7afb98c289c260ccfed1a6e8fd10f743,
+            Sources/OmniWM/Core/Animation/SpringAnimation.swift
+  Licence:  GPL-2.0-only, Copyright (C) 2026 BarutSRB
+  Modified: no. Its clamped(to:) helper comes from
+            Sources/ExoCore/Clamping.swift, an exowm stand-in.
+
 Third-party packages
 --------------------
 swift-toml 2.0.0, https://github.com/mattt/swift-toml
