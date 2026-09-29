@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** draft 0.9 · 2026-09-29 · living document · M0–M6 done
+> **Status:** draft 0.9.1 · 2026-09-29 · living document · M0–M6 done; M7 moved to v2
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -20,7 +20,6 @@ It is built for one person and one setup first (§9), and may be open-sourced la
 - One display at a time: the LG 4K when docked (lid closed), the built-in screen when mobile. Docking and undocking re-lay out everything.
 - Spring animations for scrolling, moves, stack and pop.
 - A focus border.
-- Tabbed columns.
 - A TOML config file that applies on save: keys, gaps, widths, rules.
 - Keyboard first; clicking a window focuses it.
 - Never strand a window off-screen, whether exowm quits, crashes or needs a rescue.
@@ -28,6 +27,7 @@ It is built for one person and one setup first (§9), and may be open-sourced la
 ### 1.2 Not in v1
 
 - Trackpad gestures. They are the first milestone after v1.
+- Tabbed columns (§3.9): moved to v2 on 2026-09-29.
 - Two displays at once. The laptop is always closed when docked.
 - Configured minimum sizes, and minimum heights. Minimum widths are learned automatically (D11); a window that refuses a height keeps its own, even if it overlaps a neighbour (v2).
 - Any layout other than the strip (no BSP, no grid).
@@ -44,7 +44,7 @@ It is built for one person and one setup first (§9), and may be open-sourced la
 | D3 | Layout | Scrolling strip only | Keeps the core small |
 | D4 | Workspaces | Virtual, managed by exowm | Instant switching; sending windows between workspaces works with SIP on; matches today's OmniWM workflow |
 | D5 | Config | TOML file with live reload | Cheap to build, good for tinkering |
-| D6 | v1 extras | Animations, focus border, tabbed columns | Chosen 2026-09-28; trackpad scrolling comes after v1 |
+| D6 | v1 extras | Animations, focus border | Chosen 2026-09-28; tabbed columns moved to v2 on 2026-09-29; trackpad scrolling comes after v1 |
 | D7 | Column size | 1–3 windows | The core idea |
 | D8 | Reuse | Own model, layout and Accessibility layer; copy standalone files from OmniWM | OmniWM's engine is tied into its event pipeline and too big to extract |
 | D9 | Displays | One at a time; exowm manages the main display | The laptop is always in clamshell mode when docked |
@@ -62,7 +62,7 @@ It is built for one person and one setup first (§9), and may be open-sourced la
 | Strip | A workspace's ordered row of columns, endless to the right. |
 | Column | One slot in the strip: 1–3 windows sharing one width. |
 | Stack | A column with 2–3 windows, split vertically. |
-| Tabbed column | A column showing one window at full height, with the others behind tabs. |
+| Tabbed column | A column showing one window at full height, with the others behind tabs (v2). |
 | Viewport | The part of the strip the display shows, set by a scroll offset. |
 | Parked | Moved off-screen, leaving a 1-pt sliver at the screen's left or right edge. This applies to windows outside the viewport, on hidden workspaces, or in background tabs. macOS doesn't allow windows fully off-screen. |
 | Tiled | Placed in the strip by exowm. |
@@ -96,7 +96,7 @@ These are checked after every state change in debug builds; a violation is a bug
 - Every tiled window is in exactly one column of exactly one workspace.
 - Every column holds 1 to `max_windows_per_column` (3) windows. A column that becomes empty is removed at once.
 - A workspace's selection points at one of its windows. It is empty only when the workspace is.
-- A tabbed column has exactly one active window.
+- A tabbed column (v2) has exactly one active window.
 - The display shows exactly one workspace.
 - A floating window belongs to exactly one workspace and is in no column.
 
@@ -120,7 +120,7 @@ These are checked after every state change in debug builds; a violation is a bug
 - Each workspace remembers its selected window. That window is the macOS key window.
 - **Focus started by exowm** (a hotkey): select the window, scroll it into view, then focus exactly that window through a private API, so the app's other windows don't all jump forward. macOS reports the focus change back; exowm recognises it as an echo of its own action (§6.5).
 - **Focus started by the user** (a click, ⌘-Tab, an app raising a window, a new window): exowm follows. It selects that window, switches its workspace in if it was hidden, and scrolls it into view.
-- Up/down moves within a column, stopping at its ends. In a tabbed column it switches tabs.
+- Up/down moves within a column, stopping at its ends. In a tabbed column (v2) it switches tabs.
 - Each column remembers the window last focused in it, and focus coming from another column lands there.
 - Closing the focused window focuses the previously focused window in the same workspace, falling back to the neighbouring column.
 - Focus follows mouse is off, as today in OmniWM.
@@ -166,7 +166,9 @@ These are checked after every state change in debug builds; a violation is a bug
 - All matching rules apply in file order, and later ones win. `float = true` leaves a window alone; `float = false` tiles a window exowm would float, but windows exowm ignores stay ignored.
 - Rules apply when a window appears, and to every window again whenever the rules change. They start from today's OmniWM rules: Ghostty and Finder float. **List Windows** shows each window's bundle ID, for writing them.
 
-### 3.9 Tabbed columns
+### 3.9 Tabbed columns (v2)
+
+Moved to v2 on 2026-09-29, to finish the rest of v1 first. The design stays here for then.
 
 - ⌥T toggles a column between stacked and tabbed.
 - In tabbed mode the active window gets the full column height minus a tab bar (24 pt); the other windows are parked.
@@ -203,7 +205,7 @@ The defaults copy today's OmniWM bindings (muscle memory), plus ChainYourMac-sty
 | Command | Default key | Notes |
 |---|---|---|
 | Focus left / right | ⌥← / ⌥→ | Wraps at the ends |
-| Focus up / down | ⌥↑ / ⌥↓ | Within the column; switches tabs in a tabbed column |
+| Focus up / down | ⌥↑ / ⌥↓ | Within the column; switches tabs in a tabbed column (v2) |
 | Focus previous window | ⌥Tab | |
 | Focus first / last column | ⌥Home / ⌥End | |
 | Focus column 1–9 | ⌃⌥1–9 | |
@@ -220,7 +222,7 @@ The defaults copy today's OmniWM bindings (muscle memory), plus ChainYourMac-sty
 | Reset window height | ⌃⌥R | |
 | Balance sizes | ⌥⇧B | |
 | Centre column | — | ChainYourMac uses ⌥C |
-| Toggle tabbed | ⌥T | |
+| Toggle tabbed | ⌥T | v2 |
 | Maximise | ⌥↩ | |
 | Toggle floating | — | |
 | Raise floating windows | ⌥⇧R | |
@@ -246,13 +248,13 @@ Hotkeys use Carbon `RegisterEventHotKey`, like OmniWM. It needs no extra permiss
 3. **Reveal (minimal).** If *x*sel < *A*.minX + *g*, decrease *v* by the difference. If *x*sel + *w*sel > *A*.maxX − *g*, increase *v* by the overflow. If the whole strip fits on screen, *v* = 0.
 4. **Heights.**
    - In a normal column with *k* windows, *H* = *A*.height − (*k* + 1)·*g* is shared out by weight. Windows stack from the top with *g* between them.
-   - In a tabbed column, the active window gets *A*.height − 2*g* − `tab_bar_height` and starts below the tab bar.
+   - In a tabbed column (v2), the active window gets *A*.height − 2*g* − `tab_bar_height` and starts below the tab bar.
 5. **Parking.** A window whose frame misses *A* entirely gets a parked frame instead.
    - The parked frame keeps the same y, with x = *A*.minX − width + 1 (left edge) or x = *A*.maxX − 1 (right edge).
    - It goes on the side where its column lies relative to the viewport. OmniWM's `SideHiding` computes this.
-   - Background tabs and hidden workspaces park the same way.
+   - Hidden workspaces park the same way, and so will background tabs (v2).
 6. **Special cases.** A maximised window gets *A* inset by *g*. So does a lone window when `single_window = "fill"`.
-7. **Output.** A target frame and a parked flag per window, plus overlay geometry (border rectangle, tab bars).
+7. **Output.** A target frame and a parked flag per window, plus overlay geometry (border rectangle; tab bars in v2).
 
 **Worked example.** Take the LG (*A* = 3008 × 1662, *g* = 16).
 - Two 1/2 columns are 1480 pt wide each, at x = 16 and x = 1512.
@@ -292,7 +294,7 @@ inputs: hotkeys · AX notifications · NSWorkspace · display changes · config 
 4. ExoCore.layout ... state + display → target frames + overlays      [pure, unit-tested]
 5. Animator ......... display-link springs moving windows along the strip to their targets
 6. Writers .......... per-app AX queues: positions every frame · sizes, raise, focus as needed
-7. Overlays ......... focus border, tab bars, menu-bar item
+7. Overlays ......... focus border, menu-bar item (tab bars in v2)
   │
   └─▶ every write triggers AX notifications ("echoes") → back to 1, recognised in 2
 ```
@@ -368,7 +370,7 @@ This is a lighter version of OmniWM's pipeline (intake, world, effector, surface
   - It shows only while a tiled window of the shown workspace has focus. It hides for floating and unmanaged windows, for apps with no focused window (clicking the desktop), while a window is dragged until it is back in place, after a Space change until focus is known again, and while exowm is paused.
   - A refused command (stacking into a full column) makes it blink twice; macOS beeps when no ring is showing.
   - 5 pt, #0091FF (today's OmniWM values), set in `[border]`.
-- **Tab bars:** one clickable panel per tabbed column, in the space reserved at the column's top.
+- **Tab bars (v2):** one clickable panel per tabbed column, in the space reserved at the column's top.
 - **Menu-bar item:** shows the current workspace. Its menu has Open config, Reload, Rescue windows, Dump state and Quit.
 - exowm never manages its own windows.
 
@@ -397,7 +399,7 @@ max_windows_per_column = 3
 reveal = "minimal"          # "minimal" | "center"
 wrap_focus = true
 single_window = "fill"      # "fill" | "keep"
-tab_bar_height = 24
+tab_bar_height = 24         # v2, with tabbed columns
 
 [animation]
 enabled = true
@@ -474,7 +476,7 @@ Source: [OmniNull/OmniWM](https://github.com/OmniNull/OmniWM). Its [architecture
 | `Core/PrivateAPIs.swift` | Window IDs, single-window focus | Imported unchanged in M1; a small stand-in logs its diagnostics calls, and exowm links the private SkyLight framework |
 | `Core/SkyLight/` (subset) | Window list, Spaces, window ordering (batch moves are refused to exowm, §6.4) | Drop the tracing hooks; keep the fallbacks |
 | `Core/Ax/` | Reference for per-app threads and frame verification | Re-implement, much smaller |
-| `Core/Border/`, `Core/Surface/TabRail*` | Reference for the focus border and tab bar | Focus border re-implemented in M6, much smaller (no private layer properties or level queries); tab bar in M7 |
+| `Core/Border/`, `Core/Surface/TabRail*` | Reference for the focus border and tab bar | Focus border re-implemented in M6, much smaller (no private layer properties or level queries); tab bar in v2 |
 | `Scripts/omniwm-dev.sh` | Building, signing and installing the dev app | Rename, simplify |
 
 **Import process**
@@ -535,10 +537,10 @@ Source: [OmniNull/OmniWM](https://github.com/OmniNull/OmniWM). Its [architecture
 | ✅ M4 Workspaces | 1–9 with switch, send, back-and-forth; parking hidden workspaces; following ⌘-Tab; drift repair; menu-bar indicator | Your ⌥1–9 workflow works |
 | ✅ M5 Animation | Spike SkyLight vs Accessibility moves; display link; springs; mailboxes | Scrolling looks smooth on both screens |
 | ✅ M6 Focus border | Border panel that follows the animation | The border tracks the focused window mid-animation |
-| M7 Tabbed columns | Tabbed mode, tab bar overlay, click to switch | ⌥T flips a stack to tabs and back |
+| ~~M7 Tabbed columns~~ | Moved to v2 on 2026-09-29 (§3.9) | |
 | M8 Dock and undock | Display swap, re-layout, display-link switch, ignoring a briefly connected second display | Undocking and re-docking never break the layout |
 | M9 Hardening → v1.0 | Recreated windows, native fullscreen, sleep/wake, layout restored after apps restart | Daily driver |
-| After v1 | Trackpad scrolling, configured sizes and minimum heights, edge masks, overview, dimming, minimap, IPC/CLI, animated workspace switch, GUI settings | |
+| After v1 | Trackpad scrolling, tabbed columns, configured sizes and minimum heights, edge masks, overview, dimming, minimap, IPC/CLI, animated workspace switch, GUI settings | |
 
 ---
 
@@ -600,3 +602,4 @@ None right now.
 - *0.7 (2026-09-29): M4 done. Floating windows park with their workspace; sent windows keep their width; minimized and hidden windows return to their own workspace; following focus settles for a second after a switch; "previous workspace" has no default key; state.json version 2.*
 - *0.8 (2026-09-29): M5 done. SkyLight refuses to move other apps' windows (the spike), so windows animate through Accessibility: springs on strip positions, position-only writes every display frame, sizes once per change. `[animation]` settings; per-app queues described as built (§6.3).*
 - *0.9 (2026-09-29): M6 done. The focus border is a panel ordered right below the focused window with AppKit (SkyLight ordering not needed), with the window server's corner radius; it follows animations, hides when focus leaves the tiled windows, and blinks when a stack is refused. `[border]` settings. Floating windows get no ring.*
+- *0.9.1 (2026-09-29): tabbed columns moved to v2 (D6); M7 is skipped, and the milestone numbers stay as they were.*
