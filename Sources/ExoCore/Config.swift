@@ -1,0 +1,262 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 JF Boily
+
+import Foundation
+import TOML
+
+/// What config.toml sets (DESIGN.md §6.8). Sections for later milestones (`[animation]`,
+/// `[border]`, `[workspaces]`) are accepted but not read yet.
+public struct Config: Equatable, Sendable {
+    public var layout = LayoutSettings()
+    public var keyBindings: [KeyBinding: Command]
+    public var rules: [WindowRule] = []
+
+    public init() {
+        var ignored: [String] = []
+        keyBindings = CommandCatalog.bindings(overrides: [:], warnings: &ignored)
+    }
+
+    /// A file that isn't valid TOML, or has a value of the wrong type, throws: exowm then keeps its
+    /// last good config. Anything else it can't use is skipped with a warning, and the rest applies.
+    public static func parse(_ text: String) throws(ConfigError) -> (config: Config, warnings: [String]) {
+        let file: ConfigFile
+        do {
+            file = try TOMLDecoder().decode(ConfigFile.self, from: text)
+        } catch {
+            throw ConfigError(error)
+        }
+
+        var warnings = file.unknownKeys.map { "unknown setting \"\($0)\"" }
+        var config = Config()
+        if let layout = file.layout {
+            config.layout = layout.settings(warnings: &warnings)
+        }
+        config.keyBindings = CommandCatalog.bindings(overrides: file.keys?.bindings ?? [:], warnings: &warnings)
+        config.rules = (file.rules ?? []).enumerated().compactMap { index, rule in
+            rule.rule(number: index + 1, warnings: &warnings)
+        }
+        return (config, warnings)
+    }
+}
+
+public struct ConfigError: Error, Equatable, Sendable, CustomStringConvertible {
+    public var message: String
+    public var line: Int?
+
+    public init(message: String, line: Int? = nil) {
+        self.message = message
+        self.line = line
+    }
+
+    init(_ error: any Error) {
+        switch error {
+        case let TOMLDecodingError.invalidSyntax(line, _, message):
+            self.init(message: message, line: line)
+        case let DecodingError.typeMismatch(type, context):
+            self.init(message: "\(Self.path(context.codingPath)): expected \(Self.describe(type))")
+        case let DecodingError.valueNotFound(type, context):
+            self.init(message: "\(Self.path(context.codingPath)): expected \(Self.describe(type))")
+        case let DecodingError.dataCorrupted(context):
+            self.init(message: "\(Self.path(context.codingPath)): \(context.debugDescription)")
+        default:
+            self.init(message: String(describing: error))
+        }
+    }
+
+    public var description: String {
+        line.map { "line \($0): \(message)" } ?? message
+    }
+
+    private static func path(_ codingPath: [any CodingKey]) -> String {
+        codingPath.map { $0.intValue.map { "[\($0 + 1)]" } ?? ".\($0.stringValue)" }.joined().drop { $0 == "." }.description
+    }
+
+    private static func describe(_ type: Any.Type) -> String {
+        switch type {
+        case is Double.Type, is Int.Type: "a number"
+        case is Bool.Type: "true or false"
+        case is String.Type: "a string in quotes"
+        default: "a \(type)"
+        }
+    }
+}
+
+// MARK: - The file as TOML
+
+/// A coding key for whatever the file contains, so unknown keys can be reported instead of silently ignored.
+private struct AnyKey: CodingKey {
+    let stringValue: String
+    var intValue: Int? { nil }
+
+    init(_ string: String) { stringValue = string }
+    init?(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue _: Int) { nil }
+}
+
+extension KeyedDecodingContainer<AnyKey> {
+    fileprivate func unknownKeys(known: Set<String>, prefix: String) -> [String] {
+        allKeys.map(\.stringValue).filter { !known.contains($0) }.sorted().map { prefix + $0 }
+    }
+
+    fileprivate func value<T: Decodable>(_ key: String) throws -> T? {
+        try decodeIfPresent(T.self, forKey: AnyKey(key))
+    }
+}
+
+private struct ConfigFile: Decodable {
+    static let known: Set = ["layout", "keys", "rules", "animation", "border", "workspaces"]
+
+    var layout: LayoutSection?
+    var keys: KeysSection?
+    var rules: [RuleSection]?
+    var unknownKeys: [String]
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: AnyKey.self)
+        layout = try container.value("layout")
+        keys = try container.value("keys")
+        rules = try container.value("rules")
+        unknownKeys = container.unknownKeys(known: Self.known, prefix: "")
+            + (layout?.unknownKeys ?? [])
+            + (rules ?? []).flatMap(\.unknownKeys)
+    }
+}
+
+private struct LayoutSection: Decodable {
+    static let known: Set = [
+        "gap", "outer_gap", "width_presets", "default_width", "max_windows_per_column", "reveal", "wrap_focus",
+        "single_window", "tab_bar_height",
+    ]
+
+    var gap: Double?
+    var outerGap: Double?
+    var widthPresets: [Double]?
+    var defaultWidth: Double?
+    var maxWindowsPerColumn: Int?
+    var reveal: String?
+    var wrapFocus: Bool?
+    var singleWindow: String?
+    var unknownKeys: [String]
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: AnyKey.self)
+        gap = try container.value("gap")
+        outerGap = try container.value("outer_gap")
+        widthPresets = try container.value("width_presets")
+        defaultWidth = try container.value("default_width")
+        maxWindowsPerColumn = try container.value("max_windows_per_column")
+        reveal = try container.value("reveal")
+        wrapFocus = try container.value("wrap_focus")
+        singleWindow = try container.value("single_window")
+        unknownKeys = container.unknownKeys(known: Self.known, prefix: "layout.")
+    }
+
+    func settings(warnings: inout [String]) -> LayoutSettings {
+        var settings = LayoutSettings()
+        func check(_ value: Double?, _ name: String, _ range: ClosedRange<Double>, _ apply: (Double) -> Void) {
+            guard let value else { return }
+            if range.contains(value) {
+                apply(value)
+            } else {
+                warnings.append("layout.\(name) must be between \(range.lowerBound.formatted()) and \(range.upperBound.formatted())")
+            }
+        }
+        check(gap, "gap", 0 ... 200) { settings.gap = $0 }
+        check(outerGap, "outer_gap", 0 ... 500) { settings.outerGap = $0 }
+        check(defaultWidth, "default_width", 0.05 ... 1) { settings.defaultWidth = $0 }
+        if let widthPresets {
+            if !widthPresets.isEmpty, widthPresets.allSatisfy({ (0.05 ... 1).contains($0) }) {
+                settings.widthPresets = widthPresets
+            } else {
+                warnings.append("layout.width_presets must list proportions between 0.05 and 1")
+            }
+        }
+        if let maxWindowsPerColumn {
+            if (1 ... 10).contains(maxWindowsPerColumn) {
+                settings.maxWindowsPerColumn = maxWindowsPerColumn
+            } else {
+                warnings.append("layout.max_windows_per_column must be between 1 and 10")
+            }
+        }
+        if let reveal {
+            if let mode = RevealMode(rawValue: reveal) {
+                settings.reveal = mode
+            } else {
+                warnings.append("layout.reveal must be \"minimal\" or \"center\"")
+            }
+        }
+        if let wrapFocus {
+            settings.wrapFocus = wrapFocus
+        }
+        switch singleWindow {
+        case nil: break
+        case "fill": settings.singleWindowFill = true
+        case "keep": settings.singleWindowFill = false
+        default: warnings.append("layout.single_window must be \"fill\" or \"keep\"")
+        }
+        return settings
+    }
+}
+
+/// Accepts `"focus.left" = "opt+left"` as well as the nested tables TOML makes of unquoted dotted keys.
+private struct KeysSection: Decodable {
+    var bindings: [String: String] = [:]
+
+    init(from decoder: any Decoder) throws {
+        try Self.collect(decoder.container(keyedBy: AnyKey.self), prefix: "", into: &bindings)
+    }
+
+    private static func collect(
+        _ container: KeyedDecodingContainer<AnyKey>,
+        prefix: String,
+        into bindings: inout [String: String]
+    ) throws {
+        for key in container.allKeys {
+            let name = prefix + key.stringValue
+            if let binding = try? container.decode(String.self, forKey: key) {
+                bindings[name] = binding
+            } else {
+                try collect(container.nestedContainer(keyedBy: AnyKey.self, forKey: key), prefix: name + ".", into: &bindings)
+            }
+        }
+    }
+}
+
+private struct RuleSection: Decodable {
+    static let known: Set = ["bundle_id", "app", "title", "role", "subrole", "float", "width", "workspace"]
+
+    var rule: WindowRule
+    var unknownKeys: [String]
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: AnyKey.self)
+        rule = try WindowRule(
+            bundleID: container.value("bundle_id"),
+            appName: container.value("app"),
+            titlePattern: container.value("title"),
+            role: container.value("role"),
+            subrole: container.value("subrole"),
+            float: container.value("float"),
+            width: container.value("width")
+        )
+        let index = container.codingPath.last?.intValue.map { $0 + 1 } ?? 0
+        unknownKeys = container.unknownKeys(known: Self.known, prefix: "rules[\(index)].")
+    }
+
+    func rule(number: Int, warnings: inout [String]) -> WindowRule? {
+        var rule = rule
+        guard rule.hasCriteria else {
+            warnings.append("rules[\(number)] has nothing to match (bundle_id, app, title, role or subrole); skipped")
+            return nil
+        }
+        if let pattern = rule.titlePattern, (try? Regex(pattern)) == nil {
+            warnings.append("rules[\(number)].title isn't a valid regular expression; skipped")
+            return nil
+        }
+        if let width = rule.width, !(0.05 ... 1).contains(width) {
+            warnings.append("rules[\(number)].width must be between 0.05 and 1; ignored")
+            rule.width = nil
+        }
+        return rule
+    }
+}

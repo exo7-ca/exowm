@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 JF Boily
+
+import ExoCore
+import Testing
+
+private func parse(_ text: String) throws(ConfigError) -> (config: Config, warnings: [String]) {
+    try Config.parse(text)
+}
+
+private func binding(_ text: String) -> KeyBinding {
+    KeyBinding.parse(text)!
+}
+
+@Suite("Config file")
+struct ConfigTests {
+    @Test func anEmptyFileGivesTheDefaults() throws {
+        let (config, warnings) = try parse("")
+        #expect(config == Config())
+        #expect(warnings.isEmpty)
+        #expect(config.keyBindings.count == CommandCatalog.entries.count)
+        #expect(config.keyBindings[binding("opt+left")] == .focus(.left))
+    }
+
+    @Test func theStarterFileParsesCleanly() throws {
+        let (config, warnings) = try parse(Config.starterFile)
+        #expect(warnings.isEmpty)
+        #expect(config.layout == LayoutSettings())
+        #expect(config.keyBindings == Config().keyBindings)
+        #expect(config.rules.map(\.bundleID) == ["com.mitchellh.ghostty", "com.apple.finder"])
+    }
+
+    @Test func layoutSettingsAreRead() throws {
+        let (config, warnings) = try parse("""
+        [layout]
+        gap = 8
+        outer_gap = 4.5
+        width_presets = [0.25, 0.5, 0.75]
+        default_width = 0.75
+        max_windows_per_column = 2
+        reveal = "center"
+        wrap_focus = false
+        single_window = "keep"
+        """)
+        #expect(warnings.isEmpty)
+        #expect(config.layout == LayoutSettings(
+            gap: 8, outerGap: 4.5, widthPresets: [0.25, 0.5, 0.75], defaultWidth: 0.75, reveal: .center,
+            wrapFocus: false, singleWindowFill: false, maxWindowsPerColumn: 2
+        ))
+    }
+
+    @Test func aSyntaxErrorReportsItsLine() {
+        #expect(throws: ConfigError.self) { try parse("[layout]\ngap = = 3") }
+        do {
+            _ = try parse("[layout]\ngap = = 3")
+        } catch {
+            #expect(error.line == 2)
+        }
+    }
+
+    @Test func aValueOfTheWrongTypeIsAnError() {
+        do {
+            _ = try parse("[layout]\ngap = \"wide\"")
+            Issue.record("expected an error")
+        } catch {
+            #expect(error.description == "layout.gap: expected a number")
+        }
+    }
+
+    @Test func unknownSettingsAreWarningsNotErrors() throws {
+        let (config, warnings) = try parse("""
+        colour = "blue"
+        [layout]
+        gapp = 3
+        gap = 8
+        [[rules]]
+        bundle_id = "com.example.app"
+        flaot = true
+        """)
+        #expect(config.layout.gap == 8)
+        #expect(warnings == [
+            "unknown setting \"colour\"",
+            "unknown setting \"layout.gapp\"",
+            "unknown setting \"rules[1].flaot\"",
+        ])
+    }
+
+    @Test func valuesOutOfRangeAreSkippedWithAWarning() throws {
+        let (config, warnings) = try parse("""
+        [layout]
+        gap = -4
+        width_presets = []
+        reveal = "sideways"
+        """)
+        #expect(config.layout == LayoutSettings())
+        #expect(warnings.count == 3)
+    }
+
+    @Test func sectionsForLaterMilestonesAreAcceptedQuietly() throws {
+        let (_, warnings) = try parse("""
+        [layout]
+        tab_bar_height = 24
+        [animation]
+        enabled = true
+        [border]
+        width = 5
+        [workspaces]
+        count = 9
+        """)
+        #expect(warnings.isEmpty)
+    }
+
+    @Test func keysCanBeChangedAndTurnedOff() throws {
+        let (config, warnings) = try parse("""
+        [keys]
+        "focus.left" = "ctrl+h"
+        "width.full" = "none"
+        """)
+        #expect(warnings.isEmpty)
+        #expect(config.keyBindings[binding("ctrl+h")] == .focus(.left))
+        #expect(config.keyBindings[binding("opt+left")] == nil)
+        #expect(!config.keyBindings.values.contains(.toggleFullWidth))
+    }
+
+    @Test func unquotedDottedCommandNamesWorkToo() throws {
+        let (config, warnings) = try parse("""
+        [keys]
+        focus.left = "ctrl+h"
+        """)
+        #expect(warnings.isEmpty)
+        #expect(config.keyBindings[binding("ctrl+h")] == .focus(.left))
+    }
+
+    @Test func aConfiguredKeyTakesPrecedenceOverADefaultUsingIt() throws {
+        let (config, warnings) = try parse("""
+        [keys]
+        "width.full" = "opt+left"
+        """)
+        #expect(warnings.isEmpty)
+        #expect(config.keyBindings[binding("opt+left")] == .toggleFullWidth)
+        #expect(!config.keyBindings.values.contains(.focus(.left)))
+    }
+
+    @Test func twoConfiguredCommandsOnOneKeyKeepTheFirstByName() throws {
+        let (config, warnings) = try parse("""
+        [keys]
+        "width.full" = "ctrl+k"
+        "focus.left" = "ctrl+k"
+        """)
+        #expect(config.keyBindings[binding("ctrl+k")] == .focus(.left))
+        #expect(warnings == ["keys: ⌃K is set for both focus.left and width.full; keeping focus.left"])
+    }
+
+    @Test func badKeysAreSkippedWithAWarning() throws {
+        let (config, warnings) = try parse("""
+        [keys]
+        "focus.sideways" = "opt+s"
+        "focus.left" = "opt+nope"
+        """)
+        #expect(warnings == ["keys: can't read \"opt+nope\" for focus.left", "keys: unknown command \"focus.sideways\""])
+        #expect(config.keyBindings[binding("opt+left")] == .focus(.left))
+    }
+
+    @Test func rulesAreReadInOrder() throws {
+        let (config, warnings) = try parse("""
+        [[rules]]
+        bundle_id = "com.mitchellh.ghostty"
+        float = true
+
+        [[rules]]
+        app = "Zed"
+        title = "^Settings"
+        width = 0.75
+        """)
+        #expect(warnings.isEmpty)
+        #expect(config.rules == [
+            WindowRule(bundleID: "com.mitchellh.ghostty", float: true),
+            WindowRule(appName: "Zed", titlePattern: "^Settings", width: 0.75),
+        ])
+    }
+
+    @Test func unusableRulesAreSkippedWithAWarning() throws {
+        let (config, warnings) = try parse("""
+        [[rules]]
+        float = true
+
+        [[rules]]
+        title = "(unclosed"
+        float = true
+
+        [[rules]]
+        bundle_id = "com.example.app"
+        width = 3
+        """)
+        #expect(config.rules == [WindowRule(bundleID: "com.example.app")])
+        #expect(warnings.count == 3)
+    }
+}

@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 JF Boily
 
-/// The layout options from DESIGN.md §6.8. Hard-coded defaults until the config file lands in M3.
+/// How the strip scrolls to show the focused column (DESIGN.md §3.4).
+public enum RevealMode: String, Sendable {
+    /// Scroll as little as possible.
+    case minimal
+    /// Put the focused column in the middle, as far as the ends of the strip allow.
+    case center
+}
+
+/// The `[layout]` options of config.toml (DESIGN.md §6.8), with their defaults.
 public struct LayoutSettings: Equatable, Sendable {
     /// Space between columns, and between the columns and the screen edges.
     public var gap: Double
@@ -10,6 +18,7 @@ public struct LayoutSettings: Equatable, Sendable {
     /// Column widths to cycle through, as proportions of the working width.
     public var widthPresets: [Double]
     public var defaultWidth: Double
+    public var reveal: RevealMode
     /// Focusing past the last column goes to the first one, and back.
     public var wrapFocus: Bool
     /// A workspace holding a single window shows it over the whole working area.
@@ -22,6 +31,7 @@ public struct LayoutSettings: Equatable, Sendable {
         outerGap: Double = 0,
         widthPresets: [Double] = [1.0 / 3, 1.0 / 2, 2.0 / 3],
         defaultWidth: Double = 1.0 / 2,
+        reveal: RevealMode = .minimal,
         wrapFocus: Bool = true,
         singleWindowFill: Bool = true,
         maxWindowsPerColumn: Int = 3
@@ -30,6 +40,7 @@ public struct LayoutSettings: Equatable, Sendable {
         self.outerGap = outerGap
         self.widthPresets = widthPresets
         self.defaultWidth = defaultWidth
+        self.reveal = reveal
         self.wrapFocus = wrapFocus
         self.singleWindowFill = singleWindowFill
         self.maxWindowsPerColumn = maxWindowsPerColumn

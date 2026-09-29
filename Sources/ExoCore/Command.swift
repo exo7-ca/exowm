@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 JF Boily
+
+/// Everything a key can do (DESIGN.md §4).
+public enum Command: Hashable, Sendable {
+    case focus(Direction)
+    /// Left and right stack or pop depending on the window; up and down reorder the stack.
+    case moveWindow(Direction)
+    case stack(Direction)
+    case pop(Direction)
+    case moveColumn(Direction)
+    case cycleWidth(forward: Bool)
+    case adjustWidth(Double)
+    case toggleFullWidth
+    case adjustHeight(Double)
+    case resetHeight
+    case balanceColumn
+}
+
+/// The name each command has in config.toml, and its default key.
+public enum CommandCatalog {
+    public struct Entry: Sendable {
+        public let name: String
+        public let command: Command
+        public let defaultKey: String
+        public let summary: String
+    }
+
+    public static let entries: [Entry] = [
+        Entry(name: "focus.left", command: .focus(.left), defaultKey: "opt+left", summary: "focus the column to the left"),
+        Entry(name: "focus.right", command: .focus(.right), defaultKey: "opt+right", summary: "focus the column to the right"),
+        Entry(name: "focus.up", command: .focus(.up), defaultKey: "opt+up", summary: "focus the window above"),
+        Entry(name: "focus.down", command: .focus(.down), defaultKey: "opt+down", summary: "focus the window below"),
+        Entry(name: "move.left", command: .moveWindow(.left), defaultKey: "opt+shift+left", summary: "stack a lone window, or pop a stacked one"),
+        Entry(name: "move.right", command: .moveWindow(.right), defaultKey: "opt+shift+right", summary: "stack a lone window, or pop a stacked one"),
+        Entry(name: "move.up", command: .moveWindow(.up), defaultKey: "opt+shift+up", summary: "move the window up its stack"),
+        Entry(name: "move.down", command: .moveWindow(.down), defaultKey: "opt+shift+down", summary: "move the window down its stack"),
+        Entry(name: "stack.left", command: .stack(.left), defaultKey: "opt+[", summary: "stack into the column to the left"),
+        Entry(name: "stack.right", command: .stack(.right), defaultKey: "opt+]", summary: "stack into the column to the right"),
+        Entry(name: "pop.left", command: .pop(.left), defaultKey: "opt+shift+[", summary: "pop out to a new column on the left"),
+        Entry(name: "pop.right", command: .pop(.right), defaultKey: "opt+shift+]", summary: "pop out to a new column on the right"),
+        Entry(name: "column.left", command: .moveColumn(.left), defaultKey: "ctrl+opt+shift+left", summary: "move the column left"),
+        Entry(name: "column.right", command: .moveColumn(.right), defaultKey: "ctrl+opt+shift+right", summary: "move the column right"),
+        Entry(name: "width.next", command: .cycleWidth(forward: true), defaultKey: "opt+.", summary: "next width preset"),
+        Entry(name: "width.previous", command: .cycleWidth(forward: false), defaultKey: "opt+,", summary: "previous width preset"),
+        Entry(name: "width.grow", command: .adjustWidth(0.1), defaultKey: "opt+=", summary: "column 10 % wider"),
+        Entry(name: "width.shrink", command: .adjustWidth(-0.1), defaultKey: "opt+-", summary: "column 10 % narrower"),
+        Entry(name: "width.full", command: .toggleFullWidth, defaultKey: "opt+shift+f", summary: "toggle full width"),
+        Entry(name: "height.grow", command: .adjustHeight(0.1), defaultKey: "opt+shift+=", summary: "window taller"),
+        Entry(name: "height.shrink", command: .adjustHeight(-0.1), defaultKey: "opt+shift+-", summary: "window shorter"),
+        Entry(name: "height.reset", command: .resetHeight, defaultKey: "ctrl+opt+r", summary: "reset the window's height"),
+        Entry(name: "height.balance", command: .balanceColumn, defaultKey: "opt+shift+b", summary: "even out the column's heights"),
+    ]
+
+    public static func entry(named name: String) -> Entry? {
+        entries.first { $0.name == name }
+    }
+
+    /// Default keys, with `overrides` from config.toml applied ("none" unbinds a command).
+    /// A key set in the config takes precedence over a default using the same key; two config
+    /// entries fighting over one key keep the first by name, with a warning.
+    public static func bindings(overrides: [String: String], warnings: inout [String]) -> [KeyBinding: Command] {
+        var chosen: [String: KeyBinding?] = [:]
+        for entry in entries {
+            chosen[entry.name] = KeyBinding.parse(entry.defaultKey)
+        }
+        var configured = Set<String>()
+        for (name, text) in overrides.sorted(by: { $0.key < $1.key }) {
+            guard entry(named: name) != nil else {
+                warnings.append("keys: unknown command \"\(name)\"")
+                continue
+            }
+            if text.isEmpty || text.lowercased() == "none" {
+                chosen[name] = .some(nil)
+            } else if let binding = KeyBinding.parse(text) {
+                chosen[name] = binding
+            } else {
+                warnings.append("keys: can't read \"\(text)\" for \(name)")
+                continue
+            }
+            configured.insert(name)
+        }
+
+        var bindings: [KeyBinding: (name: String, command: Command)] = [:]
+        let ordered = entries.filter { configured.contains($0.name) }.sorted { $0.name < $1.name }
+            + entries.filter { !configured.contains($0.name) }
+        for entry in ordered {
+            guard let binding = chosen[entry.name] ?? nil else { continue }
+            if let owner = bindings[binding] {
+                if configured.contains(entry.name) {
+                    warnings.append("keys: \(binding) is set for both \(owner.name) and \(entry.name); keeping \(owner.name)")
+                }
+                continue
+            }
+            bindings[binding] = (entry.name, entry.command)
+        }
+        return bindings.mapValues(\.command)
+    }
+}

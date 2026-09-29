@@ -15,6 +15,13 @@ Sources/ExoMac/PrivateAPIs.swift
             Sources/ExoMac/FallbackFiringRecorder.swift, an exowm stand-in
             that logs them.
 
+Third-party packages
+--------------------
+swift-toml 2.0.0, https://github.com/mattt/swift-toml
+  Licence:  MIT, Copyright 2025 Mattt
+  Includes toml++, https://github.com/marzer/tomlplusplus
+  Licence:  MIT, Copyright Mark Gillard
+
 Every file imported from another project gets an entry here with:
 - its path in exowm,
 - where it came from (repository and commit),

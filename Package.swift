@@ -7,9 +7,14 @@ let package = Package(
     products: [
         .executable(name: "exowm", targets: ["exowm"]),
     ],
+    dependencies: [
+        // MIT, like the toml++ library it wraps; both are GPL-2.0-compatible (see NOTICE).
+        .package(url: "https://github.com/mattt/swift-toml.git", from: "2.0.0"),
+    ],
     targets: [
-        // Pure Swift: model, commands, layout. Never imports AppKit or ApplicationServices (DESIGN.md §6.1).
-        .target(name: "ExoCore"),
+        // Pure Swift: model, commands, layout, config parsing. Never imports AppKit or ApplicationServices
+        // (DESIGN.md §6.1).
+        .target(name: "ExoCore", dependencies: [.product(name: "TOML", package: "swift-toml")]),
         // macOS glue: Accessibility, SkyLight, displays, hotkeys, overlays, config I/O.
         .target(
             name: "ExoMac",

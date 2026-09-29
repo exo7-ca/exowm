@@ -2,7 +2,7 @@
 
 A personal scrolling window manager for macOS. Windows live on an endless strip of columns, each holding 1–3 windows. [DESIGN.md](DESIGN.md) has the full design.
 
-**Status: milestone M2 (stacks).** exowm lays out the windows of the main display as a scrolling strip of columns, each holding 1–3 windows.
+**Status: milestone M3 (config file).** exowm lays out the windows of the main display as a scrolling strip of columns, each holding 1–3 windows.
 
 | Key | Action |
 |---|---|
@@ -21,7 +21,7 @@ A personal scrolling window manager for macOS. Windows live on an endless strip 
 
 A column holds at most 3 windows; stacking into a full one beeps.
 
-Keys are built in until the config file arrives (M3). **Pause** in the menu-bar item moves every window back on screen and stops managing them; **Quit** does the same before exiting. exowm also pauses by itself while another tiling window manager (OmniWM, AeroSpace, Amethyst, yabai) runs.
+Everything, keys included, can be changed in `~/.config/exowm-dev/config.toml` (**Open Config…** in the menu); changes apply on save, and exowm writes a starter file listing every setting and command the first time it runs. The layout survives exowm restarts. **Pause** in the menu-bar item moves every window back on screen and stops managing them; **Quit** does the same before exiting. exowm also pauses by itself while another tiling window manager (OmniWM, AeroSpace, Amethyst, yabai) runs.
 
 ## Requirements
 
@@ -38,7 +38,7 @@ make logs    # stream exowm's log
 
 On first launch, macOS asks for Accessibility access: turn on **exowm Dev** in System Settings → Privacy & Security → Accessibility. The permission survives rebuilds because `make run` signs the app with your Apple Development certificate. Set `EXOWM_SIGNING_IDENTITY` to use another identity.
 
-The menu-bar item shows the permission status, how many windows exowm manages, and any other window managers that are running. **List Windows** writes the full list, with what exowm would do with each window, to `~/.local/state/exowm-dev/windows.txt`.
+The menu-bar item shows the permission status, how many windows exowm manages, and any other window managers that are running. **List Windows** writes the full list to `~/.local/state/exowm-dev/windows.txt`, with each window's bundle ID (for rules) and what exowm would do with it.
 
 If the permission ever looks granted but exowm says it isn't (for example after changing the signing identity), remove **exowm Dev** from the Accessibility list and add it again, or run `tccutil reset Accessibility com.jfboily.exowm.dev`.
 

@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** draft 0.5 · 2026-09-29 · living document · M0–M2 done
+> **Status:** draft 0.6 · 2026-09-29 · living document · M0–M3 done
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -162,7 +162,9 @@ These are checked after every state change in debug builds; a violation is a bug
 - Floating windows keep whatever frame they have. exowm only parks and unparks them with their workspace.
 - A command toggles the focused window between tiled and floating (unbound by default; bind it in the config).
 - ⌥⇧R raises all floating windows of the workspace, as in OmniWM.
-- Rules match on `bundle_id`, `title` (regex), `role` and `subrole`, and can set `float`, `workspace` and `width`. They start from today's OmniWM rules: Ghostty and Finder float.
+- Rules match on `bundle_id`, `app` (the app's name), `title` (a regular expression), `role` and `subrole`; every criterion a rule gives must match. They can set `float`, `width` and, from M4, `workspace`.
+- All matching rules apply in file order, and later ones win. `float = true` leaves a window alone; `float = false` tiles a window exowm would float, but windows exowm ignores stay ignored.
+- Rules apply when a window appears, and to every window again whenever the rules change. They start from today's OmniWM rules: Ghostty and Finder float. **List Windows** shows each window's bundle ID, for writing them.
 
 ### 3.9 Tabbed columns
 
@@ -193,7 +195,7 @@ These are checked after every state change in debug builds; a violation is a bug
 
 ## 4. Commands and default keys
 
-The defaults copy today's OmniWM bindings (muscle memory), plus ChainYourMac-style stack and pop. Every key can be rebound in the config; commands shown with "—" have no default key. Until the config file lands (M3), keys are built in, and only those of the commands implemented so far work.
+The defaults copy today's OmniWM bindings (muscle memory), plus ChainYourMac-style stack and pop. Every key can be rebound in the config; commands shown with "—" have no default key. In config.toml each command has a name: `focus.left`, `move.up`, `stack.right`, `pop.left`, `column.left`, `width.next`, `width.grow`, `width.full`, `height.balance` and so on. The starter file lists every one with its default key. Commands arrive with their milestones, and only implemented ones have names.
 
 | Command | Default key | Notes |
 |---|---|---|
@@ -366,7 +368,10 @@ This is a lighter version of OmniWM's pipeline (intake, world, effector, surface
   - Wait 200 ms for writes to settle, then parse, validate and apply everything at once.
   - On error, keep the last good config and show the error in the menu-bar item.
 - **Parser:** swift-toml (MIT; the package OmniWM uses).
-- **Runtime state** (not config) lives in `~/.local/state/exowm/state.json`: for example the layout, so it survives an exowm restart (M3).
+- **Problems:** a TOML syntax error, or a value of the wrong type, rejects the whole file: exowm keeps the last good config and shows why in the menu. Anything else is skipped with a warning listed in the menu, and the rest applies. That covers an unknown setting, a value out of range, an unknown command, a key it can't read and an unusable rule.
+- **Keys:** `"command" = "modifiers+key"`, with ctrl, opt, shift and cmd; `"none"` turns a command's key off. A key set in the config takes precedence over a default that uses the same key.
+- **First run:** exowm writes a starter file with every setting at its default, every command with its key, and the two rules.
+- **Runtime state** (not config) lives in `~/.local/state/exowm/state.json`: the layout, restored after an exowm restart for windows whose apps kept running.
 
 ```toml
 # ~/.config/exowm/config.toml (applied on save)
@@ -401,7 +406,7 @@ count = 9
 
 [keys]
 # Overrides only; every command already has a default (§4).
-"column.center" = "opt+c"
+"width.full" = "opt+shift+m"
 
 [[rules]]
 bundle_id = "com.mitchellh.ghostty"
@@ -512,7 +517,7 @@ Source: [OmniNull/OmniWM](https://github.com/OmniNull/OmniWM). Its [architecture
 | ✅ M0 Skeleton | Repo, LICENSE, NOTICE, package, bundle-and-sign script, menu-bar item, Accessibility prompt, conflict check, window listing | exowm Dev launches and logs your windows |
 | ✅ M1 Strip | One workspace; windows join and leave; window-level check; one window per column; focus ←/→; move column; width presets; minimal reveal; parking; hard-coded keys; echo filters; unpark on quit | You can work for an hour on the LG with it |
 | ✅ M2 Stacks | 1–3 windows per column; stack, pop, move; reorder; focus ↑/↓; heights by weight; refusing a fourth window | Stacking feels right |
-| M3 Config | TOML with live reload; keys, gaps, widths, rules; layout survives exowm restarts (same window IDs) | Saving the file changes behaviour instantly |
+| ✅ M3 Config | TOML with live reload; keys, gaps, widths, rules; layout survives exowm restarts (same window IDs) | Saving the file changes behaviour instantly |
 | M4 Workspaces | 1–9 with switch, send, back-and-forth; parking hidden workspaces; following ⌘-Tab; drift repair; menu-bar indicator | Your ⌥1–9 workflow works |
 | M5 Animation | Spike SkyLight vs Accessibility moves; display link; springs; mailboxes | Scrolling looks smooth on both screens |
 | M6 Focus border | Border panel that follows the animation | The border tracks the focused window mid-animation |
@@ -577,3 +582,4 @@ None right now.
 - *0.3.3 (2026-09-28): minimum widths are learned automatically (D11), after apps refusing the 1/3 preset overlapped their neighbours in M1 testing.*
 - *0.4 (2026-09-28): M1 done. Rectangle and Rectangle Pro only warn; hidden apps come back as new columns until M9; SideHiding isn't needed with one display; PrivateAPIs.swift imported unchanged.*
 - *0.5 (2026-09-29): M2 done. Columns remember their last-focused window; height nudges and balance defined; refusals beep until M6; frames are written position first (§6.5).*
+- *0.6 (2026-09-29): M3 done. config.toml with live reload (layout, keys, rules), how problems are handled, starter file, saved layout; `reveal = "center"`; the window list shows bundle IDs.*

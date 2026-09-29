@@ -9,6 +9,7 @@ import ExoMac
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let statusMenu = StatusMenu()
     private let windowManager = WindowManager()
+    private let configStore = ConfigStore()
     private var terminationSignal: DispatchSourceSignal?
     private var isTerminating = false
     private var hasRepliedToTermination = false
@@ -19,7 +20,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusMenu.onListWindows = { [weak self] in self?.listWindows() }
         statusMenu.onTogglePause = { [weak self] in self?.togglePause() }
         statusMenu.onMenuWillOpen = { [weak self] in self?.refreshStatus() }
+        statusMenu.onOpenConfig = { [weak self] in self?.openConfig() }
+        statusMenu.onReloadConfig = { [weak self] in self?.configStore.reload() }
         windowManager.onStatusChange = { [weak self] status in self?.show(status) }
+        configStore.onChange = { [weak self] config in self?.windowManager.apply(config) }
+        configStore.onLoad = { [weak self] in self?.showConfigStatus() }
+        configStore.start()
+        windowManager.apply(configStore.config)
         refreshStatus()
 
         if AccessibilityPermission.isGranted(prompt: true) {
@@ -71,6 +78,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func showConfigStatus() {
+        if let error = configStore.error {
+            statusMenu.showConfig("Config error: using the last good settings", details: [error])
+        } else if configStore.warnings.isEmpty {
+            statusMenu.showConfig("Config: OK", details: [])
+        } else {
+            let count = configStore.warnings.count
+            statusMenu.showConfig("Config: \(count) warning\(count == 1 ? "" : "s")", details: configStore.warnings)
+        }
+    }
+
+    private func openConfig() {
+        NSWorkspace.shared.open(configStore.file)
+    }
+
     private func togglePause() {
         windowManager.setPaused(!windowManager.isPausedByUser)
         show(windowManager.status)
@@ -93,11 +115,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let windows = WindowEnumerator.snapshot()
         let elapsed = Int((Date.now.timeIntervalSince(started) * 1000).rounded())
 
-        let report = WindowReport.render(windows, at: .now, elapsedMilliseconds: elapsed)
+        let rules = configStore.config.rules
+        let report = WindowReport.render(windows, rules: rules, at: .now, elapsedMilliseconds: elapsed)
         for line in report.split(separator: "\n") {
             Log.windows.info("\(String(line), privacy: .public)")
         }
-        let counts = WindowReport.counts(windows)
+        let counts = WindowReport.counts(windows, rules: rules)
         Log.windows.notice(
             "listed \(counts.total) windows (\(counts.tile) tile, \(counts.float) float, \(counts.ignore) ignore) in \(elapsed) ms"
         )

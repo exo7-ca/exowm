@@ -29,6 +29,16 @@ struct WindowReportTests {
         #expect(rows[1].hasPrefix("float: not a standard window"))
     }
 
+    @Test func showsEachBundleIDInFullForWritingRules() {
+        var long = makeWindow(id: 1, appName: "Firefox Developer Edition")
+        long.bundleID = "org.mozilla.firefoxdeveloperedition"
+        let report = WindowReport.render([long, makeWindow(id: 2)], at: .now, elapsedMilliseconds: 0)
+        let lines = report.split(separator: "\n").map(String.init)
+        #expect(lines[1].contains("BUNDLE ID"))
+        #expect(lines.contains { $0.contains("org.mozilla.firefoxdeveloperedition  ") })
+        #expect(lines.contains { $0.contains("com.example.test") })
+    }
+
     @Test func truncatesLongTitlesToKeepColumnsAligned() {
         let title = String(repeating: "x", count: 100)
         let report = WindowReport.render([makeWindow(title: title)], at: .now, elapsedMilliseconds: 0)

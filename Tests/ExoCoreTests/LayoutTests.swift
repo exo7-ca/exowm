@@ -151,6 +151,16 @@ struct LayoutTests {
         #expect(placements[window(2)] == Placement(frame: CGRect(x: -1479, y: 869, width: 1480, height: 807), isParked: true))
     }
 
+    @Test func centerRevealCentresTheFocusedColumnAsFarAsTheStripAllows() {
+        var center = settings
+        center.reveal = .center
+        let second = workspace(widths: [0.5, 0.5, 0.5, 0.5], selected: 1)
+        // Column 2 starts at 1496 and is 1480 wide; centring it in 2976 pt of room scrolls by 748.
+        #expect(Layout.revealOffset(for: second, area: lg, settings: center) == 748)
+        #expect(Layout.revealOffset(for: workspace(widths: [0.5, 0.5, 0.5, 0.5], selected: 0), area: lg, settings: center) == 0)
+        #expect(Layout.revealOffset(for: workspace(widths: [0.5, 0.5, 0.5, 0.5], selected: 3), area: lg, settings: center) == 2992)
+    }
+
     @Test func outerGapShrinksTheWorkingArea() {
         var padded = settings
         padded.outerGap = 8

@@ -2,11 +2,10 @@
 // Copyright (C) 2026 JF Boily
 
 import AppKit
-import Carbon
 import ExoCore
 import ExoMac
 
-/// M1's controller: one workspace on the main display (DESIGN.md §6.2). Everything here runs on the
+/// The controller: one workspace on the main display (DESIGN.md §6.2). Everything here runs on the
 /// main actor; ExoCore does the maths and ExoMac talks to macOS.
 @MainActor
 final class WindowManager {
@@ -17,29 +16,19 @@ final class WindowManager {
         case paused(reason: String?)
     }
 
-    enum Command {
-        case focus(Direction)
-        case moveColumn(Direction)
-        /// Left and right stack or pop depending on the window; up and down reorder the stack.
-        case moveWindow(Direction)
-        case stack(Direction)
-        case pop(Direction)
-        case cycleWidth(forward: Bool)
-        case adjustWidth(Double)
-        case toggleFullWidth
-        case adjustHeight(Double)
-        case resetHeight
-        case balanceColumn
-    }
-
     var onStatusChange: ((Status) -> Void)?
     private(set) var status = Status.starting {
         didSet { if status != oldValue { onStatusChange?(status) } }
     }
     private(set) var isPausedByUser = false
 
-    private let settings = LayoutSettings()
+    /// From config.toml (DESIGN.md §6.8).
+    private var settings = LayoutSettings()
+    private var rules: [WindowRule] = []
+    private var keyBindings = Config().keyBindings
+
     private let queues = AppQueues()
+    private let stateStore = StateStore()
     private let accessibility: AccessibilityService
     private let hotkeys = HotkeyCenter()
     private lazy var writer = FrameWriter(queues: queues) { [weak self] outcomes in
@@ -85,6 +74,22 @@ final class WindowManager {
         updateManagement()
     }
 
+    /// Takes a new config into use: keys are re-registered, rules re-applied to every window.
+    func apply(_ config: Config) {
+        let keysChanged = config.keyBindings != keyBindings
+        let rulesChanged = config.rules != rules
+        settings = config.layout
+        rules = config.rules
+        keyBindings = config.keyBindings
+        guard isManaging else { return }
+        if keysChanged {
+            hotkeys.unregisterAll()
+            registerHotkeys()
+        }
+        relayout()
+        if rulesChanged { accessibility.scanEveryApp() }
+    }
+
     func setPaused(_ paused: Bool) {
         isPausedByUser = paused
         updateManagement()
@@ -118,7 +123,8 @@ final class WindowManager {
         blocker = running
     }
 
-    /// Takes over every eligible window on screen, in their current left-to-right order.
+    /// Takes over every eligible window on screen. The saved layout comes back for windows that are
+    /// still there; the others join at the end in their current left-to-right order.
     private func adoptWindows() {
         isAdopting = true
         status = .starting
@@ -127,14 +133,26 @@ final class WindowManager {
             self.isAdopting = false
             guard !self.isPausedByUser, self.blocker == nil else { return }
             self.area = ScreenGeometry.workingArea()
-            self.workspace = Workspace()
             self.resetFrames()
             let tiled = windows
-                .filter { Eligibility.classify($0.snapshot) == .tile }
+                .filter { Eligibility.classify($0.snapshot, rules: self.rules) == .tile }
                 .sorted { ($0.snapshot.frame.minX, $0.snapshot.windowID) < ($1.snapshot.frame.minX, $1.snapshot.windowID) }
+            var widths: [WindowID: Double] = [:]
             for window in tiled {
-                self.workspace.append(window.id, width: self.settings.defaultWidth)
+                widths[window.id] = self.initialWidth(of: window)
                 self.appNames[window.id] = window.snapshot.appName
+            }
+            let present = tiled.map(\.id)
+            if let saved = self.stateStore.load() {
+                self.workspace = saved.workspace.restored(keeping: present) { widths[$0] ?? self.settings.defaultWidth }
+                self.minimumWidths = saved.minimumWidths.filter { widths[$0.key] != nil }
+                let kept = Set(saved.workspace.windows).intersection(present).count
+                Log.layout.notice("restored the saved layout: \(kept) of \(present.count) windows kept their place")
+            } else {
+                self.workspace = Workspace()
+                for window in present {
+                    self.workspace.append(window, width: widths[window] ?? self.settings.defaultWidth)
+                }
             }
             self.isManaging = true
             self.registerHotkeys()
@@ -161,6 +179,7 @@ final class WindowManager {
     }
 
     private func stopManaging(completion: @escaping @Sendable @MainActor () -> Void) {
+        stateStore.saveNow(savedState)
         isManaging = false
         hotkeys.unregisterAll()
         unparkAll()
@@ -194,36 +213,10 @@ final class WindowManager {
     // MARK: Commands
 
     private func registerHotkeys() {
-        // DESIGN.md §4; built in until the config file lands (M3).
-        let bindings: [(KeyCombo, Command)] = [
-            (KeyCombo(kVK_LeftArrow, optionKey), .focus(.left)),
-            (KeyCombo(kVK_RightArrow, optionKey), .focus(.right)),
-            (KeyCombo(kVK_UpArrow, optionKey), .focus(.up)),
-            (KeyCombo(kVK_DownArrow, optionKey), .focus(.down)),
-            (KeyCombo(kVK_LeftArrow, optionKey | shiftKey), .moveWindow(.left)),
-            (KeyCombo(kVK_RightArrow, optionKey | shiftKey), .moveWindow(.right)),
-            (KeyCombo(kVK_UpArrow, optionKey | shiftKey), .moveWindow(.up)),
-            (KeyCombo(kVK_DownArrow, optionKey | shiftKey), .moveWindow(.down)),
-            (KeyCombo(kVK_ANSI_LeftBracket, optionKey), .stack(.left)),
-            (KeyCombo(kVK_ANSI_RightBracket, optionKey), .stack(.right)),
-            (KeyCombo(kVK_ANSI_LeftBracket, optionKey | shiftKey), .pop(.left)),
-            (KeyCombo(kVK_ANSI_RightBracket, optionKey | shiftKey), .pop(.right)),
-            (KeyCombo(kVK_LeftArrow, controlKey | optionKey | shiftKey), .moveColumn(.left)),
-            (KeyCombo(kVK_RightArrow, controlKey | optionKey | shiftKey), .moveColumn(.right)),
-            (KeyCombo(kVK_ANSI_Period, optionKey), .cycleWidth(forward: true)),
-            (KeyCombo(kVK_ANSI_Comma, optionKey), .cycleWidth(forward: false)),
-            (KeyCombo(kVK_ANSI_Equal, optionKey), .adjustWidth(0.1)),
-            (KeyCombo(kVK_ANSI_Minus, optionKey), .adjustWidth(-0.1)),
-            (KeyCombo(kVK_ANSI_F, optionKey | shiftKey), .toggleFullWidth),
-            (KeyCombo(kVK_ANSI_Equal, optionKey | shiftKey), .adjustHeight(0.1)),
-            (KeyCombo(kVK_ANSI_Minus, optionKey | shiftKey), .adjustHeight(-0.1)),
-            (KeyCombo(kVK_ANSI_R, controlKey | optionKey), .resetHeight),
-            (KeyCombo(kVK_ANSI_B, optionKey | shiftKey), .balanceColumn),
-        ]
-        for (combo, command) in bindings {
-            let registered = hotkeys.register(combo) { [weak self] in self?.perform(command) }
+        for (binding, command) in keyBindings {
+            let registered = hotkeys.register(KeyCombo(binding)) { [weak self] in self?.perform(command) }
             if !registered {
-                Log.app.error("couldn't register \(combo.description, privacy: .public); another app may hold it")
+                Log.app.error("couldn't register \(binding.description, privacy: .public); another app may hold it")
             }
         }
     }
@@ -292,6 +285,16 @@ final class WindowManager {
             writer.write(placement.frame, to: window, element: element)
         }
         status = .managing(windows: workspace.windows.count)
+        stateStore.save(savedState)
+    }
+
+    private var savedState: SavedState {
+        SavedState(workspace: workspace, minimumWidths: minimumWidths)
+    }
+
+    /// The width a rule gives the window's new column, or the default.
+    private func initialWidth(of window: DiscoveredWindow) -> Double {
+        rules.effects(for: window.snapshot).width ?? settings.defaultWidth
     }
 
     private func record(_ outcomes: [FrameWriter.Outcome]) {
@@ -365,8 +368,8 @@ final class WindowManager {
     }
 
     private func admit(_ window: DiscoveredWindow) {
-        guard Eligibility.classify(window.snapshot) == .tile, !workspace.contains(window.id) else { return }
-        workspace.insert(window.id, width: settings.defaultWidth)
+        guard Eligibility.classify(window.snapshot, rules: rules) == .tile, !workspace.contains(window.id) else { return }
+        workspace.insert(window.id, width: initialWidth(of: window))
         appNames[window.id] = window.snapshot.appName
         Log.windows.info("admitted \(window.id, privacy: .public) (\(window.snapshot.appName, privacy: .public))")
         relayout()
@@ -399,7 +402,7 @@ final class WindowManager {
             remove(window)
         }
         for window in windows {
-            if Eligibility.classify(window.snapshot) == .tile {
+            if Eligibility.classify(window.snapshot, rules: rules) == .tile {
                 admit(window)
             } else {
                 remove(window.id)

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 JF Boily
 
 import Carbon
+import ExoCore
 import Foundation
 
 /// A key plus Carbon modifier flags (`optionKey`, `shiftKey`, `controlKey`, `cmdKey`).
@@ -12,6 +13,14 @@ public struct KeyCombo: Hashable, Sendable, CustomStringConvertible {
     public init(_ keyCode: Int, _ modifiers: Int) {
         self.keyCode = UInt32(keyCode)
         self.modifiers = UInt32(modifiers)
+    }
+
+    public init(_ binding: KeyBinding) {
+        let flags: [(KeyBinding.Modifiers, Int)] = [
+            (.control, controlKey), (.option, optionKey), (.shift, shiftKey), (.command, cmdKey),
+        ]
+        let modifiers = flags.filter { binding.modifiers.contains($0.0) }.reduce(0) { $0 | $1.1 }
+        self.init(Int(binding.keyCode), modifiers)
     }
 
     public var description: String {

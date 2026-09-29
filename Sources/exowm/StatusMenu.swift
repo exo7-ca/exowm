@@ -10,6 +10,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     var onListWindows: (() -> Void)?
     var onTogglePause: (() -> Void)?
     var onMenuWillOpen: (() -> Void)?
+    var onOpenConfig: (() -> Void)?
+    var onReloadConfig: (() -> Void)?
     var windowListFile: URL? {
         didSet { openListItem.isEnabled = windowListFile != nil }
     }
@@ -18,6 +20,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let permissionItem = NSMenuItem(title: "Accessibility: checking…", action: nil, keyEquivalent: "")
     private let managerItem = NSMenuItem(title: "Starting…", action: nil, keyEquivalent: "")
     private let conflictItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let configItem = NSMenuItem(title: "Config: loading…", action: nil, keyEquivalent: "")
     private let pauseItem = NSMenuItem(title: "Pause", action: nil, keyEquivalent: "p")
     private let openListItem = NSMenuItem(title: "Open Window List", action: nil, keyEquivalent: "")
     private var hasPermission = true
@@ -37,10 +40,14 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         conflictItem.isEnabled = false
         conflictItem.isHidden = true
         menu.addItem(conflictItem)
+        configItem.isEnabled = false
+        menu.addItem(configItem)
         menu.addItem(.separator())
         pauseItem.action = #selector(togglePause)
         pauseItem.target = self
         menu.addItem(pauseItem)
+        menu.addItem(command("Open Config…", #selector(openConfig), key: ","))
+        menu.addItem(command("Reload Config", #selector(reloadConfig), key: "r"))
         menu.addItem(command("List Windows", #selector(listWindows), key: "l"))
         openListItem.action = #selector(openWindowList)
         openListItem.target = self
@@ -80,12 +87,36 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         conflictItem.isHidden = names.isEmpty
     }
 
+    /// `details` (warnings, or the error) go in a submenu.
+    func showConfig(_ title: String, details: [String]) {
+        configItem.title = title
+        if details.isEmpty {
+            configItem.submenu = nil
+            configItem.isEnabled = false
+        } else {
+            let submenu = NSMenu()
+            for detail in details {
+                submenu.addItem(statusLine(detail))
+            }
+            configItem.submenu = submenu
+            configItem.isEnabled = true
+        }
+    }
+
     func menuWillOpen(_ menu: NSMenu) {
         onMenuWillOpen?()
     }
 
     @objc private func togglePause() {
         onTogglePause?()
+    }
+
+    @objc private func openConfig() {
+        onOpenConfig?()
+    }
+
+    @objc private func reloadConfig() {
+        onReloadConfig?()
     }
 
     @objc private func listWindows() {

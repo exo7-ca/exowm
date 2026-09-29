@@ -2,6 +2,7 @@
 // Copyright (C) 2026 JF Boily
 
 import ExoCore
+import Foundation
 import Testing
 
 private func window(_ number: UInt32) -> WindowID {
@@ -130,6 +131,24 @@ struct WorkspaceTests {
         var narrower = workspace([1], selected: 1, width: 0.4)
         narrower.cycleSelectedWidth(forward: false, presets: presets)
         #expect(narrower.columns[0].width == 1.0 / 3)
+    }
+
+    @Test func restoringKeepsTheSavedLayoutDropsGoneWindowsAndAppendsNewOnes() {
+        var saved = workspace([1, 2, 3], selected: 2)
+        saved.cycleSelectedWidth(forward: true, presets: presets)
+        let restored = saved.restored(keeping: [window(4), window(3), window(2)]) { _ in 0.5 }
+        #expect(restored.windows == [window(2), window(3), window(4)])
+        #expect(restored.columns[0].width == 2.0 / 3)
+        #expect(restored.selection == window(2))
+    }
+
+    @Test func savedStateSurvivesAJSONRoundTrip() throws {
+        var strip = workspace([1, 2], selected: 2)
+        _ = strip.stackSelected(.left, limit: 3)
+        strip.adjustSelectedHeight(by: 0.1)
+        let state = SavedState(workspace: strip, minimumWidths: [window(1): 600])
+        let data = try JSONEncoder().encode(state)
+        #expect(try JSONDecoder().decode(SavedState.self, from: data) == state)
     }
 
     @Test func fullWidthTogglesBackToThePreviousWidth() {

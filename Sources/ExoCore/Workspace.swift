@@ -20,7 +20,7 @@ public enum MoveResult: Sendable {
 }
 
 /// One slot in the strip: 1–3 windows stacked top to bottom, sharing one width.
-public struct Column: Equatable, Sendable {
+public struct Column: Equatable, Codable, Sendable {
     public var windows: [WindowID]
     /// Proportion of the working width (DESIGN.md §3.3).
     public var width: Double
@@ -58,7 +58,7 @@ public struct Column: Equatable, Sendable {
 }
 
 /// A workspace's strip of columns, its selection and its scroll position (DESIGN.md §3).
-public struct Workspace: Equatable, Sendable {
+public struct Workspace: Equatable, Codable, Sendable {
     public private(set) var columns: [Column] = []
     public private(set) var selection: WindowID?
     /// The strip coordinate shown at the left edge of the working area (DESIGN.md §5).
@@ -91,6 +91,20 @@ public struct Workspace: Equatable, Sendable {
         let index = selectedColumnIndex.map { $0 + 1 } ?? columns.endIndex
         columns.insert(Column(windows: [window], width: width), at: index)
         select(window)
+    }
+
+    /// This saved strip with only the windows in `present` left, followed by the new ones in their
+    /// given order: how the layout comes back after exowm restarts (DESIGN.md §6.8).
+    public func restored(keeping present: [WindowID], width: (WindowID) -> Double) -> Workspace {
+        var workspace = self
+        let stillHere = Set(present)
+        for window in workspace.windows where !stillHere.contains(window) {
+            workspace.remove(window)
+        }
+        for window in present where !workspace.contains(window) {
+            workspace.append(window, width: width(window))
+        }
+        return workspace
     }
 
     /// Adds `window` as a new column at the end without changing the selection.

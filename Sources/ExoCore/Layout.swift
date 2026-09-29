@@ -27,8 +27,8 @@ public enum Layout {
         min(max(proportion * (areaWidth - gap) - gap, 1), areaWidth - 2 * gap)
     }
 
-    /// The scroll offset that shows the selected column fully, moving as little as possible
-    /// from the current one and never leaving empty space past either end of the strip.
+    /// The scroll offset that shows the selected column fully, never leaving empty space past either
+    /// end of the strip. `.minimal` moves as little as possible; `.center` centres the column.
     public static func revealOffset(
         for workspace: Workspace,
         area: CGRect,
@@ -43,9 +43,15 @@ public enum Layout {
         let starts = columnStarts(widths, gap: gap)
         let stripWidth = (starts.last ?? 0) + (widths.last ?? 0)
 
-        var offset = min(max(workspace.scrollOffset, 0), max(stripWidth - room, 0))
+        let maxOffset = max(stripWidth - room, 0)
+        var offset = min(max(workspace.scrollOffset, 0), maxOffset)
         if let selected = workspace.selectedColumnIndex {
-            offset = max(offset, starts[selected] + widths[selected] - room)
+            switch settings.reveal {
+            case .minimal:
+                offset = max(offset, starts[selected] + widths[selected] - room)
+            case .center:
+                offset = min(max(starts[selected] + widths[selected] / 2 - room / 2, 0), maxOffset)
+            }
             // Showing the left edge wins when a column is wider than the screen.
             offset = min(offset, starts[selected])
         }

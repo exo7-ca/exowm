@@ -18,6 +18,7 @@ public enum WindowDisposition: Sendable, Equatable {
         case backgroundApp = "background app"
         case notStandard = "not a standard window"
         case notResizable = "not resizable"
+        case rule = "a rule"
     }
 
     public var label: String {
@@ -42,5 +43,17 @@ public enum Eligibility {
         guard window.subrole == "AXStandardWindow" else { return .float(.notStandard) }
         guard window.isResizable else { return .float(.notResizable) }
         return .tile
+    }
+
+    /// The same, with config rules applied: `float = true` floats a window that would tile, and
+    /// `float = false` tiles one that would float. Ignored windows stay ignored.
+    public static func classify(_ window: WindowSnapshot, rules: [WindowRule]) -> WindowDisposition {
+        let disposition = classify(window)
+        guard let float = rules.effects(for: window).float else { return disposition }
+        switch disposition {
+        case .tile where float: return .float(.rule)
+        case .float where !float: return .tile
+        default: return disposition
+        }
     }
 }
