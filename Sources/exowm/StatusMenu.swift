@@ -2,13 +2,13 @@
 // Copyright (C) 2026 JF Boily
 
 import AppKit
-import ExoCore
 import ExoMac
 
 /// The menu-bar item: a few status lines and commands.
 @MainActor
 final class StatusMenu: NSObject, NSMenuDelegate {
     var onListWindows: (() -> Void)?
+    var onTogglePause: (() -> Void)?
     var onMenuWillOpen: (() -> Void)?
     var windowListFile: URL? {
         didSet { openListItem.isEnabled = windowListFile != nil }
@@ -16,9 +16,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let permissionItem = NSMenuItem(title: "Accessibility: checking…", action: nil, keyEquivalent: "")
+    private let managerItem = NSMenuItem(title: "Starting…", action: nil, keyEquivalent: "")
     private let conflictItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private let windowsItem = NSMenuItem(title: "Windows: not listed yet", action: nil, keyEquivalent: "")
+    private let pauseItem = NSMenuItem(title: "Pause", action: nil, keyEquivalent: "p")
     private let openListItem = NSMenuItem(title: "Open Window List", action: nil, keyEquivalent: "")
+    private var hasPermission = true
+    private var isPaused = false
 
     override init() {
         super.init()
@@ -29,12 +32,15 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(statusLine("\(AppInfo.name) \(AppInfo.version)"))
         permissionItem.target = self
         menu.addItem(permissionItem)
+        managerItem.isEnabled = false
+        menu.addItem(managerItem)
         conflictItem.isEnabled = false
         conflictItem.isHidden = true
         menu.addItem(conflictItem)
-        windowsItem.isEnabled = false
-        menu.addItem(windowsItem)
         menu.addItem(.separator())
+        pauseItem.action = #selector(togglePause)
+        pauseItem.target = self
+        menu.addItem(pauseItem)
         menu.addItem(command("List Windows", #selector(listWindows), key: "l"))
         openListItem.action = #selector(openWindowList)
         openListItem.target = self
@@ -44,10 +50,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(command("Quit \(AppInfo.name)", #selector(quit), key: "q"))
 
         statusItem.menu = menu
-        setSymbol("rectangle.split.3x1")
+        updateSymbol()
     }
 
     func showPermission(granted: Bool) {
+        hasPermission = granted
         if granted {
             permissionItem.title = "Accessibility: granted"
             permissionItem.action = nil
@@ -57,7 +64,15 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             permissionItem.action = #selector(openAccessibilitySettings)
             permissionItem.isEnabled = true
         }
-        setSymbol(granted ? "rectangle.split.3x1" : "exclamationmark.triangle")
+        updateSymbol()
+    }
+
+    /// `paused`: whether exowm is currently not managing windows; `pausedByUser` picks Pause or Resume.
+    func showManager(_ text: String, paused: Bool, pausedByUser: Bool) {
+        managerItem.title = text
+        isPaused = paused
+        pauseItem.title = pausedByUser ? "Resume" : "Pause"
+        updateSymbol()
     }
 
     func showOtherWindowManagers(_ names: [String]) {
@@ -65,12 +80,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         conflictItem.isHidden = names.isEmpty
     }
 
-    func showWindowCounts(_ counts: WindowReport.Counts) {
-        windowsItem.title = "Windows: \(counts.total) (\(counts.tile) tile · \(counts.float) float · \(counts.ignore) ignore)"
-    }
-
     func menuWillOpen(_ menu: NSMenu) {
         onMenuWillOpen?()
+    }
+
+    @objc private func togglePause() {
+        onTogglePause?()
     }
 
     @objc private func listWindows() {
@@ -103,7 +118,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         return item
     }
 
-    private func setSymbol(_ name: String) {
+    private func updateSymbol() {
+        let name = !hasPermission ? "exclamationmark.triangle" : isPaused ? "pause.circle" : "rectangle.split.3x1"
         statusItem.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: AppInfo.name)
     }
 }

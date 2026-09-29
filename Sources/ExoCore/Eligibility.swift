@@ -11,6 +11,7 @@ public enum WindowDisposition: Sendable, Equatable {
     case ignore(Reason)
 
     public enum Reason: String, Sendable {
+        case notNormalLevel = "not on the normal level"
         case notAWindow = "not a window"
         case minimized
         case fullscreen = "native fullscreen"
@@ -29,11 +30,11 @@ public enum WindowDisposition: Sendable, Equatable {
 }
 
 public enum Eligibility {
-    /// Tiled when the window has role `AXWindow` and subrole `AXStandardWindow`, is resizable,
-    /// isn't minimized or in native fullscreen, and belongs to a regular app. Rules (M3) will refine this.
-    /// Apps without a Dock icon (Notification Centre, menu-bar utilities, other window managers' overlays)
-    /// are ignored rather than floated: floating windows get parked with their workspace.
+    /// The checks of DESIGN.md §3.6, in order. Windows off the normal level (always-on-top, desktop,
+    /// menu bar) and windows of apps without a Dock icon are ignored rather than floated, because
+    /// floating windows get parked with their workspace. Rules (M3) will refine this.
     public static func classify(_ window: WindowSnapshot) -> WindowDisposition {
+        if let level = window.level, level != 0 { return .ignore(.notNormalLevel) }
         guard window.role == "AXWindow" else { return .ignore(.notAWindow) }
         if window.isMinimized { return .ignore(.minimized) }
         if window.isFullscreen { return .ignore(.fullscreen) }

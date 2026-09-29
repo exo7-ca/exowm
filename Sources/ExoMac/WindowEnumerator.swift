@@ -12,10 +12,11 @@ public enum WindowEnumerator {
     /// Apps slower than this get a log line, to see who would stall a shared thread.
     private static let slowAppThreshold: Duration = .milliseconds(100)
 
-    /// Reads every window of every running app with a user interface, on the current Space.
-    /// Runs on the main thread for now; per-app threads come in M1 (DESIGN.md §6.3).
+    /// Reads every window of every running app with a user interface, on the current Space, on the
+    /// main thread. Only for the "List Windows" report; window management reads through AccessibilityService.
     public static func snapshot() -> [WindowSnapshot] {
         let ownPID = ProcessInfo.processInfo.processIdentifier
+        let levels = WindowServer.levels()
         var snapshots: [WindowSnapshot] = []
         for app in NSWorkspace.shared.runningApplications
         where app.processIdentifier != ownPID && app.activationPolicy != .prohibited {
@@ -23,27 +24,10 @@ public enum WindowEnumerator {
             defer { logIfSlow(app, since: started) }
             let appElement = AXUIElementCreateApplication(app.processIdentifier)
             AXUIElementSetMessagingTimeout(appElement, messagingTimeout)
+            let info = AppInfo(app)
             for window in appElement.elements(kAXWindowsAttribute) {
-                guard let windowID = window.windowID else { continue }
-                snapshots.append(
-                    WindowSnapshot(
-                        windowID: windowID,
-                        pid: app.processIdentifier,
-                        appName: app.localizedName ?? app.bundleIdentifier ?? "pid \(app.processIdentifier)",
-                        bundleID: app.bundleIdentifier,
-                        appIsRegular: app.activationPolicy == .regular,
-                        role: window.string(kAXRoleAttribute),
-                        subrole: window.string(kAXSubroleAttribute),
-                        title: window.string(kAXTitleAttribute) ?? "",
-                        frame: CGRect(
-                            origin: window.point(kAXPositionAttribute) ?? .zero,
-                            size: window.size(kAXSizeAttribute) ?? .zero
-                        ),
-                        isResizable: window.isSettable(kAXSizeAttribute),
-                        isMinimized: window.bool(kAXMinimizedAttribute) ?? false,
-                        isFullscreen: window.bool("AXFullScreen") ?? false
-                    )
-                )
+                guard let number = window.windowNumber else { continue }
+                snapshots.append(WindowReader.snapshot(of: window, number: number, app: info, level: levels[number]))
             }
         }
         return snapshots

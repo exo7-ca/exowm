@@ -43,15 +43,17 @@ fi
 codesign --force --timestamp=none --sign "$IDENTITY" --identifier "$BUNDLE_ID" "$STAGED_APP"
 log "signed with: $IDENTITY"
 
-# Quit the running copy (exowm treats SIGTERM like Quit), then install and launch.
+# Quit the running copy (exowm treats SIGTERM like Quit and unparks its windows), then install and launch.
+# A copy that hangs gets killed; the new one takes any still-parked windows back into its layout.
 pkill -TERM -f "$PROCESS_PATTERN" || true
 for _ in {1..40}; do
   pgrep -f "$PROCESS_PATTERN" >/dev/null || break
   sleep 0.25
 done
 if pgrep -f "$PROCESS_PATTERN" >/dev/null; then
-  log "$APP_NAME is still running; quit it and try again"
-  exit 1
+  log "$APP_NAME didn't quit within 10 s; killing it"
+  pkill -KILL -f "$PROCESS_PATTERN" || true
+  sleep 1
 fi
 
 mkdir -p "$INSTALL_DIR"

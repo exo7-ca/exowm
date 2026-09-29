@@ -2,17 +2,33 @@
 // Copyright (C) 2026 JF Boily
 
 import ApplicationServices
+import Foundation
 
-/// Private, but stable for years and used by every macOS window manager: the window-server ID
-/// behind an Accessibility window element.
-@_silgen_name("_AXUIElementGetWindow")
-private func _AXUIElementGetWindow(_ element: AXUIElement, _ windowID: inout CGWindowID) -> AXError
+/// An Accessibility element that can cross threads. Accessibility calls are thread-safe,
+/// but `AXUIElement` isn't marked `Sendable`.
+public struct AXRef: @unchecked Sendable, Hashable {
+    public let element: AXUIElement
+
+    public init(_ element: AXUIElement) {
+        self.element = element
+    }
+}
 
 extension AXUIElement {
-    var windowID: CGWindowID? {
-        var id: CGWindowID = 0
-        guard _AXUIElementGetWindow(self, &id) == .success, id != 0 else { return nil }
+    /// The window server's number for this window element (see `getWindowId` in PrivateAPIs.swift).
+    var windowNumber: CGWindowID? {
+        guard let id = getWindowId(from: self), id != 0 else { return nil }
         return id
+    }
+
+    var pid: pid_t? {
+        var pid: pid_t = 0
+        return AXUIElementGetPid(self, &pid) == .success ? pid : nil
+    }
+
+    var frame: CGRect? {
+        guard let origin = point(kAXPositionAttribute), let size = size(kAXSizeAttribute) else { return nil }
+        return CGRect(origin: origin, size: size)
     }
 
     func string(_ attribute: String) -> String? {
@@ -23,8 +39,23 @@ extension AXUIElement {
         copyAttribute(attribute) as? Bool
     }
 
+    func element(_ attribute: String) -> AXUIElement? {
+        guard let value = copyAttribute(attribute), CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        return unsafeDowncast(value, to: AXUIElement.self)
+    }
+
     func elements(_ attribute: String) -> [AXUIElement] {
-        copyAttribute(attribute) as? [AXUIElement] ?? []
+        elementsIfAvailable(attribute) ?? []
+    }
+
+    /// `nil` when the app didn't answer, as opposed to answering with no elements.
+    func elementsIfAvailable(_ attribute: String) -> [AXUIElement]? {
+        var value: CFTypeRef?
+        switch AXUIElementCopyAttributeValue(self, attribute as CFString, &value) {
+        case .success: return value as? [AXUIElement] ?? []
+        case .noValue, .attributeUnsupported: return []
+        default: return nil
+        }
     }
 
     func point(_ attribute: String) -> CGPoint? {
@@ -43,6 +74,30 @@ extension AXUIElement {
         var settable: DarwinBoolean = false
         return AXUIElementIsAttributeSettable(self, attribute as CFString, &settable) == .success
             && settable.boolValue
+    }
+
+    @discardableResult
+    func setPosition(_ point: CGPoint) -> Bool {
+        var point = point
+        guard let value = AXValueCreate(.cgPoint, &point) else { return false }
+        return AXUIElementSetAttributeValue(self, kAXPositionAttribute as CFString, value) == .success
+    }
+
+    @discardableResult
+    func setSize(_ size: CGSize) -> Bool {
+        var size = size
+        guard let value = AXValueCreate(.cgSize, &size) else { return false }
+        return AXUIElementSetAttributeValue(self, kAXSizeAttribute as CFString, value) == .success
+    }
+
+    @discardableResult
+    func setBool(_ attribute: String, _ value: Bool) -> Bool {
+        AXUIElementSetAttributeValue(self, attribute as CFString, NSNumber(value: value)) == .success
+    }
+
+    @discardableResult
+    func perform(_ action: String) -> Bool {
+        AXUIElementPerformAction(self, action as CFString) == .success
     }
 
     private func copyAttribute(_ attribute: String) -> CFTypeRef? {

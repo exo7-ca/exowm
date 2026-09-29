@@ -34,6 +34,18 @@ struct EligibilityTests {
         #expect(Eligibility.classify(makeWindow(role: "AXSheet")) == .ignore(.notAWindow))
     }
 
+    @Test func alwaysOnTopWindowIsIgnored() {
+        #expect(Eligibility.classify(makeWindow(level: 3)) == .ignore(.notNormalLevel))
+    }
+
+    @Test func menuBarLevelWindowIsIgnored() {
+        #expect(Eligibility.classify(makeWindow(appIsRegular: false, level: 24)) == .ignore(.notNormalLevel))
+    }
+
+    @Test func unknownLevelFallsBackToAccessibility() {
+        #expect(Eligibility.classify(makeWindow(level: nil)) == .tile)
+    }
+
     @Test func minimizedDialogIsIgnoredRatherThanFloated() {
         #expect(Eligibility.classify(makeWindow(subrole: "AXDialog", isMinimized: true)) == .ignore(.minimized))
     }

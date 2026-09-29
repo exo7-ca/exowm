@@ -11,11 +11,16 @@ struct KnownWindowManagersTests {
             bundleIDs: ["com.apple.Safari", "com.barut.OmniWM", "com.knollsoft.Hookshot"],
             processNames: []
         )
-        #expect(running == ["OmniWM", "Rectangle Pro"])
+        #expect(running.map(\.name) == ["OmniWM", "Rectangle Pro"])
+    }
+
+    @Test func onlyTilingManagersBlockManagement() {
+        let running = KnownWindowManagers.running(bundleIDs: ["com.barut.OmniWM", "com.knollsoft.Hookshot"], processNames: [])
+        #expect(running.filter(\.blocksManagement).map(\.name) == ["OmniWM"])
     }
 
     @Test func findsDaemonsByProcessName() {
-        #expect(KnownWindowManagers.running(bundleIDs: [], processNames: ["launchd", "yabai"]) == ["yabai"])
+        #expect(KnownWindowManagers.running(bundleIDs: [], processNames: ["launchd", "yabai"]).map(\.name) == ["yabai"])
     }
 
     @Test func reportsNothingWhenNoneAreRunning() {

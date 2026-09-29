@@ -7,8 +7,8 @@ import ExoCore
 
 @MainActor
 public enum ConflictDetector {
-    /// Names of other window managers currently running.
-    public static func runningWindowManagers() -> [String] {
+    /// Other window managers currently running.
+    public static func runningWindowManagers() -> [KnownWindowManager] {
         let bundleIDs = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
         return KnownWindowManagers.running(bundleIDs: bundleIDs, processNames: runningProcessNames())
     }

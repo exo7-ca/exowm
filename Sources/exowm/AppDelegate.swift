@@ -8,36 +8,72 @@ import ExoMac
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let statusMenu = StatusMenu()
+    private let windowManager = WindowManager()
     private var terminationSignal: DispatchSourceSignal?
+    private var isTerminating = false
+    private var hasRepliedToTermination = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.app.notice("\(AppInfo.name, privacy: .public) \(AppInfo.version, privacy: .public) starting")
         installTerminationHandler()
         statusMenu.onListWindows = { [weak self] in self?.listWindows() }
+        statusMenu.onTogglePause = { [weak self] in self?.togglePause() }
         statusMenu.onMenuWillOpen = { [weak self] in self?.refreshStatus() }
-
+        windowManager.onStatusChange = { [weak self] status in self?.show(status) }
         refreshStatus()
-        let others = ConflictDetector.runningWindowManagers()
-        if !others.isEmpty {
-            // M0 only reads windows, so this is a warning. From M1 on, exowm won't manage windows alongside them.
-            Log.app.warning("other window managers running: \(others.joined(separator: ", "), privacy: .public)")
-        }
 
         if AccessibilityPermission.isGranted(prompt: true) {
-            listWindows()
+            windowManager.start()
         } else {
             Log.app.notice("waiting for Accessibility permission")
             waitForPermission()
         }
     }
 
+    /// Parked windows go back on screen before exowm quits, so none get stranded.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !isTerminating else { return .terminateLater }
+        isTerminating = true
+        windowManager.prepareToQuit { [weak self] in self?.replyToTermination() }
+        // Don't let a frozen app hold up quitting.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            self?.replyToTermination()
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         Log.app.notice("quitting")
     }
 
+    private func replyToTermination() {
+        guard !hasRepliedToTermination else { return }
+        hasRepliedToTermination = true
+        NSApp.reply(toApplicationShouldTerminate: true)
+    }
+
     private func refreshStatus() {
         statusMenu.showPermission(granted: AccessibilityPermission.isGranted())
-        statusMenu.showOtherWindowManagers(ConflictDetector.runningWindowManagers())
+        statusMenu.showOtherWindowManagers(ConflictDetector.runningWindowManagers().map(\.name))
+        show(windowManager.status)
+    }
+
+    private func show(_ status: WindowManager.Status) {
+        let pausedByUser = windowManager.isPausedByUser
+        switch status {
+        case .starting:
+            statusMenu.showManager("Starting…", paused: false, pausedByUser: pausedByUser)
+        case let .managing(count):
+            statusMenu.showManager("Managing \(count) window\(count == 1 ? "" : "s")", paused: false, pausedByUser: pausedByUser)
+        case let .paused(reason):
+            statusMenu.showManager(reason.map { "Paused: \($0)" } ?? "Paused", paused: true, pausedByUser: pausedByUser)
+        }
+    }
+
+    private func togglePause() {
+        windowManager.setPaused(!windowManager.isPausedByUser)
+        show(windowManager.status)
     }
 
     private func waitForPermission() {
@@ -47,15 +83,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             Log.app.notice("Accessibility permission granted")
             self?.refreshStatus()
-            self?.listWindows()
+            self?.windowManager.start()
         }
     }
 
+    /// The M0 report: every window and what exowm would do with it, in the log and windows.txt.
     private func listWindows() {
-        guard AccessibilityPermission.isGranted() else {
-            Log.windows.error("can't list windows without Accessibility permission")
-            return
-        }
         let started = Date.now
         let windows = WindowEnumerator.snapshot()
         let elapsed = Int((Date.now.timeIntervalSince(started) * 1000).rounded())
@@ -65,7 +98,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Log.windows.info("\(String(line), privacy: .public)")
         }
         let counts = WindowReport.counts(windows)
-        statusMenu.showWindowCounts(counts)
         Log.windows.notice(
             "listed \(counts.total) windows (\(counts.tile) tile, \(counts.float) float, \(counts.ignore) ignore) in \(elapsed) ms"
         )
@@ -85,12 +117,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// `kill` and `pkill` send SIGTERM. Treat it like Quit, so shutdown work (unparking windows, from M1) runs.
+    /// `kill` and `pkill` send SIGTERM. Treat it like Quit, so parked windows get moved back on screen.
     private func installTerminationHandler() {
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         source.setEventHandler {
-            MainActor.assumeIsolated { NSApp.terminate(nil) }
+            // Not directly: quitting waits for the unparking to report back on the main queue,
+            // which can't happen while this main-queue handler is still running.
+            RunLoop.main.perform {
+                MainActor.assumeIsolated { NSApp.terminate(nil) }
+            }
         }
         source.resume()
         terminationSignal = source

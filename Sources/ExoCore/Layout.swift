@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 JF Boily
+
+import CoreGraphics
+
+/// Where a window should be.
+public struct Placement: Equatable, Sendable {
+    public var frame: CGRect
+    /// Outside the viewport: moved off-screen, leaving a 1-pt sliver at the screen edge.
+    public var isParked: Bool
+
+    public init(frame: CGRect, isParked: Bool) {
+        self.frame = frame
+        self.isParked = isParked
+    }
+}
+
+/// The layout maths of DESIGN.md §5. `area` is the display's visible frame in global,
+/// top-left-origin coordinates; outer gaps are applied here. `minimumWidths` holds the widths
+/// windows refused to go below: a column is never narrower than its windows (DESIGN.md D11).
+public enum Layout {
+    /// How much of a parked window stays on screen: macOS won't keep a window fully off-screen.
+    public static let parkedSliver: Double = 1
+
+    /// `width(p) = p·(W − g) − g`: n columns of 1/n fill the screen exactly, gaps included.
+    public static func columnWidth(_ proportion: Double, areaWidth: Double, gap: Double) -> Double {
+        min(max(proportion * (areaWidth - gap) - gap, 1), areaWidth - 2 * gap)
+    }
+
+    /// The scroll offset that shows the selected column fully, moving as little as possible
+    /// from the current one and never leaving empty space past either end of the strip.
+    public static func revealOffset(
+        for workspace: Workspace,
+        area: CGRect,
+        settings: LayoutSettings,
+        minimumWidths: [WindowID: Double] = [:]
+    ) -> Double {
+        if fillsWorkingArea(workspace, settings) { return 0 }
+        let area = area.insetBy(dx: settings.outerGap, dy: settings.outerGap)
+        let gap = settings.gap
+        let room = area.width - 2 * gap
+        let widths = columnWidths(workspace, areaWidth: area.width, gap: gap, minimumWidths: minimumWidths)
+        let starts = columnStarts(widths, gap: gap)
+        let stripWidth = (starts.last ?? 0) + (widths.last ?? 0)
+
+        var offset = min(max(workspace.scrollOffset, 0), max(stripWidth - room, 0))
+        if let selected = workspace.selectedColumnIndex {
+            offset = max(offset, starts[selected] + widths[selected] - room)
+            // Showing the left edge wins when a column is wider than the screen.
+            offset = min(offset, starts[selected])
+        }
+        return offset
+    }
+
+    /// A placement for every window in the workspace, at its current scroll offset.
+    public static func placements(
+        for workspace: Workspace,
+        area: CGRect,
+        settings: LayoutSettings,
+        minimumWidths: [WindowID: Double] = [:]
+    ) -> [WindowID: Placement] {
+        let screen = area
+        let area = area.insetBy(dx: settings.outerGap, dy: settings.outerGap)
+        let gap = settings.gap
+
+        if fillsWorkingArea(workspace, settings), let window = workspace.columns.first?.windows.first {
+            return [window: Placement(frame: rounded(area.insetBy(dx: gap, dy: gap)), isParked: false)]
+        }
+
+        let widths = columnWidths(workspace, areaWidth: area.width, gap: gap, minimumWidths: minimumWidths)
+        let starts = columnStarts(widths, gap: gap)
+        var placements: [WindowID: Placement] = [:]
+        for (index, column) in workspace.columns.enumerated() {
+            var frame = rounded(CGRect(
+                x: area.minX + gap + starts[index] - workspace.scrollOffset,
+                y: area.minY + gap,
+                width: widths[index],
+                height: area.height - 2 * gap
+            ))
+            var isParked = true
+            if frame.maxX <= screen.minX {
+                frame.origin.x = screen.minX - frame.width + parkedSliver
+            } else if frame.minX >= screen.maxX {
+                frame.origin.x = screen.maxX - parkedSliver
+            } else {
+                isParked = false
+            }
+            for window in column.windows {
+                placements[window] = Placement(frame: frame, isParked: isParked)
+            }
+        }
+        return placements
+    }
+
+    private static func fillsWorkingArea(_ workspace: Workspace, _ settings: LayoutSettings) -> Bool {
+        settings.singleWindowFill && workspace.columns.count == 1 && workspace.columns[0].windows.count == 1
+    }
+
+    private static func columnWidths(
+        _ workspace: Workspace,
+        areaWidth: Double,
+        gap: Double,
+        minimumWidths: [WindowID: Double]
+    ) -> [Double] {
+        workspace.columns.map { column in
+            column.windows.reduce(columnWidth(column.width, areaWidth: areaWidth, gap: gap)) { width, window in
+                max(width, minimumWidths[window] ?? 0)
+            }
+        }
+    }
+
+    /// Each column's left edge in strip coordinates: 0, then previous start + width + gap.
+    private static func columnStarts(_ widths: [Double], gap: Double) -> [Double] {
+        var starts: [Double] = []
+        var next = 0.0
+        for width in widths {
+            starts.append(next)
+            next += width + gap
+        }
+        return starts
+    }
+
+    private static func rounded(_ rect: CGRect) -> CGRect {
+        CGRect(
+            x: rect.minX.rounded(),
+            y: rect.minY.rounded(),
+            width: rect.width.rounded(),
+            height: rect.height.rounded()
+        )
+    }
+}

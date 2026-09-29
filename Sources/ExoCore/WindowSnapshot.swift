@@ -20,6 +20,8 @@ public struct WindowSnapshot: Sendable, Equatable {
     public var isResizable: Bool
     public var isMinimized: Bool
     public var isFullscreen: Bool
+    /// The window server's stacking level: 0 for normal windows, `nil` if the window server didn't say.
+    public var level: Int?
 
     public init(
         windowID: UInt32,
@@ -33,7 +35,8 @@ public struct WindowSnapshot: Sendable, Equatable {
         frame: CGRect,
         isResizable: Bool,
         isMinimized: Bool,
-        isFullscreen: Bool
+        isFullscreen: Bool,
+        level: Int? = 0
     ) {
         self.windowID = windowID
         self.pid = pid
@@ -47,5 +50,8 @@ public struct WindowSnapshot: Sendable, Equatable {
         self.isResizable = isResizable
         self.isMinimized = isMinimized
         self.isFullscreen = isFullscreen
+        self.level = level
     }
+
+    public var id: WindowID { WindowID(pid: pid, number: windowID) }
 }
