@@ -4,19 +4,56 @@
 public enum Direction: Sendable {
     case left
     case right
+    case up
+    case down
+
+    var isHorizontal: Bool { self == .left || self == .right }
+    /// −1 towards the start of the strip (or the top of a column), +1 towards the end.
+    var step: Int { self == .left || self == .up ? -1 : 1 }
 }
 
-/// One slot in the strip. Holds a single window until stacks arrive in M2.
+/// What a move did. `refused` means the target column was full (DESIGN.md §3.7).
+public enum MoveResult: Sendable {
+    case moved
+    case unchanged
+    case refused
+}
+
+/// One slot in the strip: 1–3 windows stacked top to bottom, sharing one width.
 public struct Column: Equatable, Sendable {
     public var windows: [WindowID]
     /// Proportion of the working width (DESIGN.md §3.3).
     public var width: Double
     /// The width to return to when full width is toggled off.
     public var widthBeforeFullWidth: Double?
+    /// The window focus goes to when it arrives from another column: the last one focused here.
+    public var active: WindowID?
+    /// Height weights (DESIGN.md §3.3). Windows without one weigh 1.
+    public var weights: [WindowID: Double] = [:]
 
     public init(windows: [WindowID], width: Double) {
         self.windows = windows
         self.width = width
+        active = windows.first
+    }
+
+    public func weight(of window: WindowID) -> Double {
+        weights[window] ?? 1
+    }
+
+    var activeWindow: WindowID? {
+        if let active, windows.contains(active) { return active }
+        return windows.first
+    }
+
+    /// The window that slides into the removed one's place becomes active if it was.
+    mutating func removeWindow(_ window: WindowID) {
+        guard let index = windows.firstIndex(of: window) else { return }
+        windows.remove(at: index)
+        weights[window] = nil
+        if active == window {
+            active = windows.isEmpty ? nil : windows[min(index, windows.count - 1)]
+        }
     }
 }
 
@@ -46,6 +83,8 @@ public struct Workspace: Equatable, Sendable {
         selection.flatMap(columnIndex(of:))
     }
 
+    // MARK: Adding and removing windows
+
     /// Adds `window` as a new column right of the selected one (or at the end) and selects it.
     public mutating func insert(_ window: WindowID, width: Double) {
         guard !contains(window) else { return }
@@ -64,7 +103,7 @@ public struct Workspace: Equatable, Sendable {
     /// or else the column that slid into its place, or else the one left of it.
     public mutating func remove(_ window: WindowID) {
         guard let index = columnIndex(of: window) else { return }
-        columns[index].windows.removeAll { $0 == window }
+        columns[index].removeWindow(window)
         if columns[index].windows.isEmpty {
             columns.remove(at: index)
         }
@@ -74,15 +113,18 @@ public struct Workspace: Equatable, Sendable {
         if let previous = history.last {
             selection = previous
         } else if columns.indices.contains(index) {
-            selection = columns[index].windows.first
+            selection = columns[index].activeWindow
         } else {
-            selection = columns.last?.windows.first
+            selection = columns.last?.activeWindow
         }
     }
 
+    // MARK: Focus
+
     public mutating func select(_ window: WindowID) {
-        guard contains(window) else { return }
+        guard let index = columnIndex(of: window) else { return }
         selection = window
+        columns[index].active = window
         history.removeAll { $0 == window }
         history.append(window)
         if history.count > Self.historyLimit {
@@ -90,28 +132,77 @@ public struct Workspace: Equatable, Sendable {
         }
     }
 
+    /// Left and right go to the neighbouring column's active window (wrapping if asked);
+    /// up and down move within the column and stop at its ends.
     public mutating func focus(_ direction: Direction, wrap: Bool) {
-        guard let current = selectedColumnIndex else {
-            if let first = columns.first?.windows.first { select(first) }
+        guard let current = selectedColumnIndex, let window = selection else {
+            if let first = columns.first?.activeWindow { select(first) }
             return
         }
-        var target = direction == .left ? current - 1 : current + 1
-        if !columns.indices.contains(target) {
-            guard wrap, columns.count > 1 else { return }
-            target = (target + columns.count) % columns.count
-        }
-        if let window = columns[target].windows.first {
-            select(window)
+        if direction.isHorizontal {
+            var target = current + direction.step
+            if !columns.indices.contains(target) {
+                guard wrap, columns.count > 1 else { return }
+                target = (target + columns.count) % columns.count
+            }
+            if let next = columns[target].activeWindow { select(next) }
+        } else {
+            let stack = columns[current].windows
+            guard let index = stack.firstIndex(of: window), stack.indices.contains(index + direction.step) else { return }
+            select(stack[index + direction.step])
         }
     }
 
+    // MARK: Moving windows and columns
+
     /// Swaps the selected column with its neighbour. Does nothing at the ends of the strip.
     public mutating func moveSelectedColumn(_ direction: Direction) {
-        guard let current = selectedColumnIndex else { return }
-        let target = direction == .left ? current - 1 : current + 1
+        guard direction.isHorizontal, let current = selectedColumnIndex else { return }
+        let target = current + direction.step
         guard columns.indices.contains(target) else { return }
         columns.swapAt(current, target)
     }
+
+    /// Moves the selected window to the bottom of the neighbouring column, even out of a stack.
+    /// Refused when that column already holds `limit` windows.
+    public mutating func stackSelected(_ direction: Direction, limit: Int) -> MoveResult {
+        guard direction.isHorizontal, let window = selection, let source = selectedColumnIndex else { return .unchanged }
+        let target = source + direction.step
+        guard columns.indices.contains(target) else { return .unchanged }
+        guard columns[target].windows.count < limit else { return .refused }
+        columns[source].removeWindow(window)
+        columns[target].windows.append(window)
+        columns[target].active = window
+        if columns[source].windows.isEmpty {
+            columns.remove(at: source)
+        }
+        return .moved
+    }
+
+    /// Moves the selected window out of its stack into a new column on that side, as wide as the old one.
+    public mutating func popSelected(_ direction: Direction) -> MoveResult {
+        guard direction.isHorizontal, let window = selection, let source = selectedColumnIndex,
+              columns[source].windows.count > 1 else { return .unchanged }
+        let width = columns[source].width
+        columns[source].removeWindow(window)
+        columns.insert(Column(windows: [window], width: width), at: direction == .left ? source : source + 1)
+        return .moved
+    }
+
+    /// Left and right pop the window out of a stack, or stack a lone window into its neighbour
+    /// (niri's "consume or expel"). Up and down swap it with its neighbour in the column.
+    public mutating func moveSelectedWindow(_ direction: Direction, limit: Int) -> MoveResult {
+        guard let window = selection, let current = selectedColumnIndex else { return .unchanged }
+        if direction.isHorizontal {
+            return columns[current].windows.count > 1 ? popSelected(direction) : stackSelected(direction, limit: limit)
+        }
+        guard let index = columns[current].windows.firstIndex(of: window),
+              columns[current].windows.indices.contains(index + direction.step) else { return .unchanged }
+        columns[current].windows.swapAt(index, index + direction.step)
+        return .moved
+    }
+
+    // MARK: Sizes
 
     /// Steps the selected column to the next wider (or narrower) preset, wrapping around.
     public mutating func cycleSelectedWidth(forward: Bool, presets: [Double]) {
@@ -126,6 +217,13 @@ public struct Workspace: Equatable, Sendable {
         columns[index].widthBeforeFullWidth = nil
     }
 
+    /// Grows or shrinks the selected column by `delta` of the working width, between 10 % and 100 %.
+    public mutating func adjustSelectedWidth(by delta: Double) {
+        guard let index = selectedColumnIndex else { return }
+        columns[index].width = min(max(columns[index].width + delta, 0.1), 1)
+        columns[index].widthBeforeFullWidth = nil
+    }
+
     /// Makes the selected column span the working area, or returns it to its previous width.
     public mutating func toggleSelectedFullWidth(fallbackWidth: Double) {
         guard let index = selectedColumnIndex else { return }
@@ -136,5 +234,27 @@ public struct Workspace: Equatable, Sendable {
             columns[index].widthBeforeFullWidth = columns[index].width
             columns[index].width = 1
         }
+    }
+
+    /// Grows or shrinks the selected window by `delta` of its column's height, keeping it between
+    /// 10 % and 90 %. The other windows share the rest in their current proportions.
+    public mutating func adjustSelectedHeight(by delta: Double) {
+        guard let window = selection, let index = selectedColumnIndex, columns[index].windows.count > 1 else { return }
+        let column = columns[index]
+        let total = column.windows.reduce(0) { $0 + column.weight(of: $1) }
+        let others = total - column.weight(of: window)
+        let share = min(max(column.weight(of: window) / total + delta, 0.1), 0.9)
+        columns[index].weights[window] = share * others / (1 - share)
+    }
+
+    public mutating func resetSelectedHeight() {
+        guard let window = selection, let index = selectedColumnIndex else { return }
+        columns[index].weights[window] = nil
+    }
+
+    /// Gives every window in the selected column the same height.
+    public mutating func balanceSelectedColumn() {
+        guard let index = selectedColumnIndex else { return }
+        columns[index].weights = [:]
     }
 }

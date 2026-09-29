@@ -85,11 +85,26 @@ public enum Layout {
             } else {
                 isParked = false
             }
-            for window in column.windows {
-                placements[window] = Placement(frame: frame, isParked: isParked)
+            for (window, windowFrame) in stack(column, in: frame, gap: gap) {
+                placements[window] = Placement(frame: windowFrame, isParked: isParked)
             }
         }
         return placements
+    }
+
+    /// Splits a column top to bottom: the height left after the gaps between windows is shared out
+    /// by weight. Edges are rounded rather than heights, so the gaps stay exact.
+    private static func stack(_ column: Column, in frame: CGRect, gap: Double) -> [(WindowID, CGRect)] {
+        let count = Double(column.windows.count)
+        let available = frame.height - (count - 1) * gap
+        let total = column.windows.reduce(0) { $0 + column.weight(of: $1) }
+        var top = frame.minY
+        return column.windows.map { window in
+            let height = available * column.weight(of: window) / total
+            defer { top += height + gap }
+            let roundedTop = top.rounded()
+            return (window, CGRect(x: frame.minX, y: roundedTop, width: frame.width, height: (top + height).rounded() - roundedTop))
+        }
     }
 
     private static func fillsWorkingArea(_ workspace: Workspace, _ settings: LayoutSettings) -> Bool {

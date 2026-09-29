@@ -2,14 +2,24 @@
 
 A personal scrolling window manager for macOS. Windows live on an endless strip of columns, each holding 1–3 windows. [DESIGN.md](DESIGN.md) has the full design.
 
-**Status: milestone M1 (the strip).** exowm lays out the windows of the main display as a scrolling strip of columns, one window per column. Stacks come in M2.
+**Status: milestone M2 (stacks).** exowm lays out the windows of the main display as a scrolling strip of columns, each holding 1–3 windows.
 
 | Key | Action |
 |---|---|
 | ⌥← / ⌥→ | Focus the column to the left / right (wraps around) |
+| ⌥↑ / ⌥↓ | Focus up / down within the column |
+| ⌥[ / ⌥] | Stack the window into the column to the left / right |
+| ⌥⇧[ / ⌥⇧] | Pop the window out of its stack, to the left / right |
+| ⌥⇧← / ⌥⇧→ | Stack a lone window, or pop a stacked one |
+| ⌥⇧↑ / ⌥⇧↓ | Move the window up / down within its stack |
 | ⌃⌥⇧← / ⌃⌥⇧→ | Move the column left / right |
 | ⌥. / ⌥, | Next / previous width: 1/3, 1/2, 2/3 |
+| ⌥= / ⌥- | Column width ±10 % |
 | ⌥⇧F | Toggle full width |
+| ⌥⇧= / ⌥⇧- | Window taller / shorter |
+| ⌃⌥R / ⌥⇧B | Reset the window's height / even out the column |
+
+A column holds at most 3 windows; stacking into a full one beeps.
 
 Keys are built in until the config file arrives (M3). **Pause** in the menu-bar item moves every window back on screen and stops managing them; **Quit** does the same before exiting. exowm also pauses by itself while another tiling window manager (OmniWM, AeroSpace, Amethyst, yabai) runs.
 

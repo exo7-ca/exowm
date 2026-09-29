@@ -20,8 +20,16 @@ final class WindowManager {
     enum Command {
         case focus(Direction)
         case moveColumn(Direction)
+        /// Left and right stack or pop depending on the window; up and down reorder the stack.
+        case moveWindow(Direction)
+        case stack(Direction)
+        case pop(Direction)
         case cycleWidth(forward: Bool)
+        case adjustWidth(Double)
         case toggleFullWidth
+        case adjustHeight(Double)
+        case resetHeight
+        case balanceColumn
     }
 
     var onStatusChange: ((Status) -> Void)?
@@ -186,14 +194,31 @@ final class WindowManager {
     // MARK: Commands
 
     private func registerHotkeys() {
+        // DESIGN.md §4; built in until the config file lands (M3).
         let bindings: [(KeyCombo, Command)] = [
             (KeyCombo(kVK_LeftArrow, optionKey), .focus(.left)),
             (KeyCombo(kVK_RightArrow, optionKey), .focus(.right)),
+            (KeyCombo(kVK_UpArrow, optionKey), .focus(.up)),
+            (KeyCombo(kVK_DownArrow, optionKey), .focus(.down)),
+            (KeyCombo(kVK_LeftArrow, optionKey | shiftKey), .moveWindow(.left)),
+            (KeyCombo(kVK_RightArrow, optionKey | shiftKey), .moveWindow(.right)),
+            (KeyCombo(kVK_UpArrow, optionKey | shiftKey), .moveWindow(.up)),
+            (KeyCombo(kVK_DownArrow, optionKey | shiftKey), .moveWindow(.down)),
+            (KeyCombo(kVK_ANSI_LeftBracket, optionKey), .stack(.left)),
+            (KeyCombo(kVK_ANSI_RightBracket, optionKey), .stack(.right)),
+            (KeyCombo(kVK_ANSI_LeftBracket, optionKey | shiftKey), .pop(.left)),
+            (KeyCombo(kVK_ANSI_RightBracket, optionKey | shiftKey), .pop(.right)),
             (KeyCombo(kVK_LeftArrow, controlKey | optionKey | shiftKey), .moveColumn(.left)),
             (KeyCombo(kVK_RightArrow, controlKey | optionKey | shiftKey), .moveColumn(.right)),
             (KeyCombo(kVK_ANSI_Period, optionKey), .cycleWidth(forward: true)),
             (KeyCombo(kVK_ANSI_Comma, optionKey), .cycleWidth(forward: false)),
+            (KeyCombo(kVK_ANSI_Equal, optionKey), .adjustWidth(0.1)),
+            (KeyCombo(kVK_ANSI_Minus, optionKey), .adjustWidth(-0.1)),
             (KeyCombo(kVK_ANSI_F, optionKey | shiftKey), .toggleFullWidth),
+            (KeyCombo(kVK_ANSI_Equal, optionKey | shiftKey), .adjustHeight(0.1)),
+            (KeyCombo(kVK_ANSI_Minus, optionKey | shiftKey), .adjustHeight(-0.1)),
+            (KeyCombo(kVK_ANSI_R, controlKey | optionKey), .resetHeight),
+            (KeyCombo(kVK_ANSI_B, optionKey | shiftKey), .balanceColumn),
         ]
         for (combo, command) in bindings {
             let registered = hotkeys.register(combo) { [weak self] in self?.perform(command) }
@@ -213,12 +238,40 @@ final class WindowManager {
         case let .moveColumn(direction):
             workspace.moveSelectedColumn(direction)
             relayout()
+        case let .moveWindow(direction):
+            finishMove(workspace.moveSelectedWindow(direction, limit: settings.maxWindowsPerColumn))
+        case let .stack(direction):
+            finishMove(workspace.stackSelected(direction, limit: settings.maxWindowsPerColumn))
+        case let .pop(direction):
+            finishMove(workspace.popSelected(direction))
         case let .cycleWidth(forward):
             workspace.cycleSelectedWidth(forward: forward, presets: settings.widthPresets)
+            relayout()
+        case let .adjustWidth(delta):
+            workspace.adjustSelectedWidth(by: delta)
             relayout()
         case .toggleFullWidth:
             workspace.toggleSelectedFullWidth(fallbackWidth: settings.defaultWidth)
             relayout()
+        case let .adjustHeight(delta):
+            workspace.adjustSelectedHeight(by: delta)
+            relayout()
+        case .resetHeight:
+            workspace.resetSelectedHeight()
+            relayout()
+        case .balanceColumn:
+            workspace.balanceSelectedColumn()
+            relayout()
+        }
+    }
+
+    /// The moved window keeps focus, so only the layout changes. A full column says no with a beep,
+    /// until the focus border can flash instead (M6).
+    private func finishMove(_ result: MoveResult) {
+        switch result {
+        case .moved: relayout()
+        case .refused: NSSound.beep()
+        case .unchanged: break
         }
     }
 

@@ -14,6 +14,8 @@ public struct LayoutSettings: Equatable, Sendable {
     public var wrapFocus: Bool
     /// A workspace holding a single window shows it over the whole working area.
     public var singleWindowFill: Bool
+    /// The most windows a column can stack (DESIGN.md D7).
+    public var maxWindowsPerColumn: Int
 
     public init(
         gap: Double = 16,
@@ -21,7 +23,8 @@ public struct LayoutSettings: Equatable, Sendable {
         widthPresets: [Double] = [1.0 / 3, 1.0 / 2, 2.0 / 3],
         defaultWidth: Double = 1.0 / 2,
         wrapFocus: Bool = true,
-        singleWindowFill: Bool = true
+        singleWindowFill: Bool = true,
+        maxWindowsPerColumn: Int = 3
     ) {
         self.gap = gap
         self.outerGap = outerGap
@@ -29,5 +32,6 @@ public struct LayoutSettings: Equatable, Sendable {
         self.defaultWidth = defaultWidth
         self.wrapFocus = wrapFocus
         self.singleWindowFill = singleWindowFill
+        self.maxWindowsPerColumn = maxWindowsPerColumn
     }
 }

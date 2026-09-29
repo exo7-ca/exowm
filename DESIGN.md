@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** draft 0.4 · 2026-09-28 · living document · M0 and M1 done
+> **Status:** draft 0.5 · 2026-09-29 · living document · M0–M2 done
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -104,7 +104,7 @@ These are checked after every state change in debug builds; a violation is a bug
 
 - **Column width** is a proportion *p* of the display's working width *W*, with gap *g*: `width(p) = p·(W − g) − g`. With this formula, *n* columns of 1/*n* fill the screen exactly, with gaps between them and at both edges. Outer gaps are added on top.
 - **Width presets** are 1/3, 1/2 and 2/3, taken from today's OmniWM config. You can cycle forwards and backwards, nudge ±10 %, or toggle full width. New columns start at 1/2.
-- **Window heights** inside a column follow weights, equal by default. You can nudge the focused window ±10 %, and "balance" resets the weights. The split is plain arithmetic: the column's height minus the gaps, shared out by weight.
+- **Window heights** inside a column follow weights, equal by default. Nudging the focused window moves its share of the column's height by 10 points, keeping it between 10 % and 90 %, and the other windows keep their proportions. "Reset height" returns one window to the default weight, and "balance" evens out the whole column. The split is plain arithmetic: the column's height minus the gaps, shared out by weight.
 - **Minimum widths are learned.** Some apps have a built-in minimum and refuse to shrink below it. When a window stays more than 16 pt wider than asked (smaller differences are apps rounding to their own grid), exowm remembers that width and makes the column at least that wide. The columns after it move over instead of being overlapped. Minimum heights and configured sizes are v2.
 
 ### 3.4 Viewport and scrolling
@@ -120,7 +120,8 @@ These are checked after every state change in debug builds; a violation is a bug
 - Each workspace remembers its selected window. That window is the macOS key window.
 - **Focus started by exowm** (a hotkey): select the window, scroll it into view, then focus exactly that window through a private API, so the app's other windows don't all jump forward. macOS reports the focus change back; exowm recognises it as an echo of its own action (§6.5).
 - **Focus started by the user** (a click, ⌘-Tab, an app raising a window, a new window): exowm follows. It selects that window, switches its workspace in if it was hidden, and scrolls it into view.
-- Up/down moves within a column. In a tabbed column it switches tabs.
+- Up/down moves within a column, stopping at its ends. In a tabbed column it switches tabs.
+- Each column remembers the window last focused in it, and focus coming from another column lands there.
 - Closing the focused window focuses the previously focused window in the same workspace, falling back to the neighbouring column.
 - Focus follows mouse is off, as today in OmniWM.
 
@@ -149,7 +150,7 @@ These are checked after every state change in debug builds; a violation is a bug
 
 ### 3.7 Stack, pop and move
 
-- **Stack left/right:** the focused window moves to the bottom of the neighbouring column, even if it was already in a stack. This is refused, with a border flash, if that column already has 3 windows. The window's old column is removed if it becomes empty.
+- **Stack left/right:** the focused window moves to the bottom of the neighbouring column, even if it was already in a stack. This is refused if that column already has 3 windows: the focus border flashes (a beep until the border exists, in M6). The window's old column is removed if it becomes empty.
 - **Pop left/right:** only works when the focused window shares its column. It moves into a new column inserted on that side, with the old column's width.
 - **Move left/right:** niri's "consume or expel", which OmniWM does on ⌥⇧←/→. It pops if the window is in a stack and stacks if it's alone. Moving a stacked window into the neighbouring stack therefore takes two presses; the explicit stack keys do it in one.
 - **Move up/down:** swaps the window with its neighbour in the column.
@@ -331,7 +332,7 @@ This is a lighter version of OmniWM's pipeline (intake, world, effector, surface
 
 - **Memory:** for each window, the frame writer remembers the target, the last written frame and the last observed frame.
 - **Skipping:** writes within 0.5 pt of the last written frame are skipped.
-- **Order:** size, then position, then read back, because some apps shift themselves after a resize. OmniWM does the same.
+- **Order:** position, then size, then read back. Moving first lets the new size fit where the window is going (Firefox shrinks a window that would run off the bottom of the screen). If the window still isn't right, one more position–size–position pass, Rectangle's order, catches apps that shift themselves while resizing.
 - **Verifying:** apps round sizes (terminal cell grids) or refuse them (built-in minimum sizes). Differences up to 16 pt are accepted. A window that stays wider than asked teaches exowm its minimum width (§3.3); other refusals are left alone (v2).
 - **Chromium and Electron apps** may turn on `AXEnhancedUserInterface`, which makes their windows animate when moved. exowm switches it off around writes, a known trick from Rectangle and yabai.
 - **Frame echoes:** moved or resized notifications that match a pending or last-written frame come from exowm and are ignored. Anything else means the user or the app moved the window, and exowm puts it back.
@@ -510,7 +511,7 @@ Source: [OmniNull/OmniWM](https://github.com/OmniNull/OmniWM). Its [architecture
 |---|---|---|
 | ✅ M0 Skeleton | Repo, LICENSE, NOTICE, package, bundle-and-sign script, menu-bar item, Accessibility prompt, conflict check, window listing | exowm Dev launches and logs your windows |
 | ✅ M1 Strip | One workspace; windows join and leave; window-level check; one window per column; focus ←/→; move column; width presets; minimal reveal; parking; hard-coded keys; echo filters; unpark on quit | You can work for an hour on the LG with it |
-| M2 Stacks | 1–3 windows per column; stack, pop, move; reorder; focus ↑/↓; heights by weight; refusing a fourth window | Stacking feels right |
+| ✅ M2 Stacks | 1–3 windows per column; stack, pop, move; reorder; focus ↑/↓; heights by weight; refusing a fourth window | Stacking feels right |
 | M3 Config | TOML with live reload; keys, gaps, widths, rules; layout survives exowm restarts (same window IDs) | Saving the file changes behaviour instantly |
 | M4 Workspaces | 1–9 with switch, send, back-and-forth; parking hidden workspaces; following ⌘-Tab; drift repair; menu-bar indicator | Your ⌥1–9 workflow works |
 | M5 Animation | Spike SkyLight vs Accessibility moves; display link; springs; mailboxes | Scrolling looks smooth on both screens |
@@ -575,3 +576,4 @@ None right now.
 - *0.3.2 (2026-09-28): only windows on the window server's normal level are managed; always-on-top, desktop and menu-bar windows are ignored (§3.6).*
 - *0.3.3 (2026-09-28): minimum widths are learned automatically (D11), after apps refusing the 1/3 preset overlapped their neighbours in M1 testing.*
 - *0.4 (2026-09-28): M1 done. Rectangle and Rectangle Pro only warn; hidden apps come back as new columns until M9; SideHiding isn't needed with one display; PrivateAPIs.swift imported unchanged.*
+- *0.5 (2026-09-29): M2 done. Columns remember their last-focused window; height nudges and balance defined; refusals beep until M6; frames are written position first (§6.5).*

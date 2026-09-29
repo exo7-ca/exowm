@@ -79,14 +79,17 @@ public final class FrameWriter: Sendable {
 
     private static let enhancedUserInterface = "AXEnhancedUserInterface"
 
-    /// Size, then position, then read back; some apps nudge themselves after a resize, so a missed
-    /// position gets one more try. A refused size is left alone here; the controller learns minimum
-    /// widths from what it reads back (DESIGN.md D11).
+    /// Position, then size, then read back. Moving first lets the new size fit where the window is
+    /// going: apps like Firefox shrink a window that would run off the bottom of the screen. If the
+    /// window still isn't right, one more position–size–position pass (Rectangle's order) catches apps
+    /// that shift themselves while resizing. A size the app refuses is left alone here; the controller
+    /// learns minimum widths from what it reads back (DESIGN.md D11).
     private static func apply(_ frame: CGRect, to element: AXUIElement) -> CGRect? {
-        element.setSize(frame.size)
         element.setPosition(frame.origin)
+        element.setSize(frame.size)
         var observed = element.frame
-        if let current = observed, !current.origin.isClose(to: frame.origin) {
+        if let current = observed, !current.isClose(to: frame) {
+            element.setPosition(frame.origin)
             element.setSize(frame.size)
             element.setPosition(frame.origin)
             observed = element.frame

@@ -24,7 +24,8 @@ public struct KeyCombo: Hashable, Sendable, CustomStringConvertible {
 
     private static let keyNames: [Int: String] = [
         kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓",
-        kVK_ANSI_Period: ".", kVK_ANSI_Comma: ",", kVK_ANSI_F: "F",
+        kVK_ANSI_Period: ".", kVK_ANSI_Comma: ",", kVK_ANSI_LeftBracket: "[", kVK_ANSI_RightBracket: "]",
+        kVK_ANSI_Equal: "=", kVK_ANSI_Minus: "-", kVK_ANSI_F: "F", kVK_ANSI_R: "R", kVK_ANSI_B: "B",
     ]
 }
 

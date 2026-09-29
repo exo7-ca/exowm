@@ -118,6 +118,39 @@ struct LayoutTests {
         #expect(offset == 120)
     }
 
+    @Test func aStackSharesTheColumnHeightWithGapsBetweenWindows() {
+        var strip = workspace(widths: [0.5, 0.5], selected: 1)
+        _ = strip.stackSelected(.left, limit: 3)
+        strip.insert(window(3), width: 0.5)
+        _ = strip.stackSelected(.left, limit: 3)
+        let placements = Layout.placements(for: strip, area: lg, settings: settings)
+        // Three windows in 1662 − 4 × 16 = 1598 pt: 532.67 each, edges rounded so the gaps stay 16 pt.
+        #expect(placements[window(1)]?.frame == CGRect(x: 16, y: 46, width: 1480, height: 533))
+        #expect(placements[window(2)]?.frame == CGRect(x: 16, y: 595, width: 1480, height: 532))
+        #expect(placements[window(3)]?.frame == CGRect(x: 16, y: 1143, width: 1480, height: 533))
+    }
+
+    @Test func heightWeightsSplitAStackUnevenly() {
+        var strip = workspace(widths: [0.5, 0.5], selected: 1)
+        _ = strip.stackSelected(.left, limit: 3)
+        strip.select(window(1))
+        strip.adjustSelectedHeight(by: 1.0 / 6)
+        let placements = Layout.placements(for: strip, area: lg, settings: settings)
+        // Shares of 2/3 and 1/3 of 1662 − 3 × 16 = 1614 pt.
+        #expect(placements[window(1)]?.frame.height == 1076)
+        #expect(placements[window(2)]?.frame == CGRect(x: 16, y: 1138, width: 1480, height: 538))
+    }
+
+    @Test func aParkedStackKeepsItsHeightsSoUnparkingOnlyMovesIt() {
+        var strip = workspace(widths: [0.5, 0.5, 0.5, 0.5], selected: 1)
+        _ = strip.stackSelected(.left, limit: 3)
+        strip.select(window(4))
+        strip = revealed(strip)
+        let placements = Layout.placements(for: strip, area: lg, settings: settings)
+        #expect(placements[window(1)] == Placement(frame: CGRect(x: -1479, y: 46, width: 1480, height: 807), isParked: true))
+        #expect(placements[window(2)] == Placement(frame: CGRect(x: -1479, y: 869, width: 1480, height: 807), isParked: true))
+    }
+
     @Test func outerGapShrinksTheWorkingArea() {
         var padded = settings
         padded.outerGap = 8
