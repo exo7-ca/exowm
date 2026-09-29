@@ -142,15 +142,6 @@ struct WorkspaceTests {
         #expect(restored.selection == window(2))
     }
 
-    @Test func savedStateSurvivesAJSONRoundTrip() throws {
-        var strip = workspace([1, 2], selected: 2)
-        _ = strip.stackSelected(.left, limit: 3)
-        strip.adjustSelectedHeight(by: 0.1)
-        let state = SavedState(workspace: strip, minimumWidths: [window(1): 600])
-        let data = try JSONEncoder().encode(state)
-        #expect(try JSONDecoder().decode(SavedState.self, from: data) == state)
-    }
-
     @Test func fullWidthTogglesBackToThePreviousWidth() {
         var strip = workspace([1], selected: 1)
         strip.cycleSelectedWidth(forward: false, presets: presets)

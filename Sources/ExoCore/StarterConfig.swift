@@ -5,11 +5,12 @@ extension Config {
     /// What exowm writes to config.toml the first time it runs: every setting, commented out at its
     /// default, and the rules carried over from the OmniWM setup (DESIGN.md §3.8).
     public static var starterFile: String {
-        let keyWidth = CommandCatalog.entries.map { $0.name.count + $0.defaultKey.count }.max() ?? 0
+        let keyWidth = CommandCatalog.entries.map { $0.name.count + ($0.defaultKey ?? "none").count }.max() ?? 0
         let keyLines = CommandCatalog.entries.map { entry in
-            let assignment = "# \"\(entry.name)\" = \"\(entry.defaultKey)\""
-            let padding = String(repeating: " ", count: keyWidth - entry.name.count - entry.defaultKey.count + 2)
-            return assignment + padding + "# " + entry.summary
+            let key = entry.defaultKey ?? "none"
+            let assignment = "# \"\(entry.name)\" = \"\(key)\""
+            let padding = String(repeating: " ", count: keyWidth - entry.name.count - key.count + 2)
+            return assignment + padding + "# " + entry.summary + (entry.defaultKey == nil ? " (no key by default)" : "")
         }
         return """
         # exowm configuration. Changes apply as soon as you save.
@@ -25,6 +26,12 @@ extension Config {
         # wrap_focus = true                         # focus wraps from the last column to the first
         # single_window = "fill"                    # a lone window fills the screen ("fill"), or not ("keep")
 
+        [workspaces]
+        # count = 9                                 # how many of workspaces 1-9 the keys and menu offer
+
+        [workspaces.labels]
+        # "6" = "❤️"                                 # shown in the menu bar instead of the number
+
         [keys]
         # "command" = "modifiers+key", with modifiers ctrl, opt, shift and cmd.
         # Keys: letters, digits, left, right, up, down, [ ] . , = - ; ' / \\ `, return, tab, space,
@@ -33,7 +40,8 @@ extension Config {
 
         # Rules match windows by bundle_id, app (name), title (a regular expression), role or subrole.
         # float = true leaves a window alone; float = false tiles one exowm would float; width = 0.5
-        # sets the width of its new column. When several rules match, later ones win.
+        # sets the width of its new column; workspace = 3 puts it on workspace 3. When several rules
+        # match, later ones win. "List Windows" in the menu shows each window's bundle_id.
 
         [[rules]]
         bundle_id = "com.mitchellh.ghostty"

@@ -14,6 +14,8 @@ public struct WindowRule: Equatable, Sendable {
     public var float: Bool?
     /// Width of the window's new column, as a proportion of the working width.
     public var width: Double?
+    /// The workspace the window starts on (zero-based).
+    public var workspace: Int?
 
     public init(
         bundleID: String? = nil,
@@ -22,7 +24,8 @@ public struct WindowRule: Equatable, Sendable {
         role: String? = nil,
         subrole: String? = nil,
         float: Bool? = nil,
-        width: Double? = nil
+        width: Double? = nil,
+        workspace: Int? = nil
     ) {
         self.bundleID = bundleID
         self.appName = appName
@@ -31,6 +34,7 @@ public struct WindowRule: Equatable, Sendable {
         self.subrole = subrole
         self.float = float
         self.width = width
+        self.workspace = workspace
     }
 
     public var hasCriteria: Bool {
@@ -54,10 +58,12 @@ public struct WindowRule: Equatable, Sendable {
 public struct RuleEffects: Equatable, Sendable {
     public var float: Bool?
     public var width: Double?
+    public var workspace: Int?
 
-    public init(float: Bool? = nil, width: Double? = nil) {
+    public init(float: Bool? = nil, width: Double? = nil, workspace: Int? = nil) {
         self.float = float
         self.width = width
+        self.workspace = workspace
     }
 }
 
@@ -67,6 +73,7 @@ extension [WindowRule] {
         for rule in self where rule.matches(window) {
             effects.float = rule.float ?? effects.float
             effects.width = rule.width ?? effects.width
+            effects.workspace = rule.workspace ?? effects.workspace
         }
         return effects
     }

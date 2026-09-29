@@ -23,6 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusMenu.onOpenConfig = { [weak self] in self?.openConfig() }
         statusMenu.onReloadConfig = { [weak self] in self?.configStore.reload() }
         windowManager.onStatusChange = { [weak self] status in self?.show(status) }
+        windowManager.onWorkspacesChange = { [weak self] summary in self?.show(summary) }
+        statusMenu.onSelectWorkspace = { [weak self] index in self?.windowManager.showWorkspace(index) }
         configStore.onChange = { [weak self] config in self?.windowManager.apply(config) }
         configStore.onLoad = { [weak self] in self?.showConfigStatus() }
         configStore.start()
@@ -64,6 +66,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusMenu.showPermission(granted: AccessibilityPermission.isGranted())
         statusMenu.showOtherWindowManagers(ConflictDetector.runningWindowManagers().map(\.name))
         show(windowManager.status)
+        show(windowManager.summary)
+    }
+
+    private func show(_ summary: WindowManager.WorkspaceSummary) {
+        statusMenu.showWorkspaces(
+            active: summary.active, count: summary.count, labels: summary.labels, windowCounts: summary.windowCounts
+        )
     }
 
     private func show(_ status: WindowManager.Status) {

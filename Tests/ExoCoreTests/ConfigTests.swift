@@ -18,7 +18,7 @@ struct ConfigTests {
         let (config, warnings) = try parse("")
         #expect(config == Config())
         #expect(warnings.isEmpty)
-        #expect(config.keyBindings.count == CommandCatalog.entries.count)
+        #expect(config.keyBindings.count == CommandCatalog.entries.filter { $0.defaultKey != nil }.count)
         #expect(config.keyBindings[binding("opt+left")] == .focus(.left))
     }
 
@@ -104,10 +104,49 @@ struct ConfigTests {
         enabled = true
         [border]
         width = 5
-        [workspaces]
-        count = 9
         """)
         #expect(warnings.isEmpty)
+    }
+
+    @Test func workspaceCountAndLabelsAreRead() throws {
+        let (config, warnings) = try parse("""
+        [workspaces]
+        count = 7
+        [workspaces.labels]
+        "6" = "❤️"
+        7 = "🚀"
+        """)
+        #expect(warnings.isEmpty)
+        #expect(config.workspaceCount == 7)
+        #expect(config.workspaceLabels == [5: "❤️", 6: "🚀"])
+    }
+
+    @Test func badWorkspaceSettingsAreSkippedWithAWarning() throws {
+        let (config, warnings) = try parse("""
+        [workspaces]
+        count = 12
+        [workspaces.labels]
+        "0" = "zero"
+        """)
+        #expect(config.workspaceCount == 9)
+        #expect(config.workspaceLabels.isEmpty)
+        #expect(warnings.count == 2)
+    }
+
+    @Test func rulesCanPickAWorkspaceByNumberOrString() throws {
+        let (config, warnings) = try parse("""
+        [[rules]]
+        bundle_id = "com.spotify.client"
+        workspace = 6
+        [[rules]]
+        bundle_id = "com.hnc.Discord"
+        workspace = "7"
+        [[rules]]
+        bundle_id = "com.example.app"
+        workspace = 12
+        """)
+        #expect(config.rules.map(\.workspace) == [5, 6, nil])
+        #expect(warnings == ["rules[3].workspace must be 1 to 9; ignored"])
     }
 
     @Test func keysCanBeChangedAndTurnedOff() throws {

@@ -15,6 +15,12 @@ public enum Command: Hashable, Sendable {
     case adjustHeight(Double)
     case resetHeight
     case balanceColumn
+    /// Workspace indices are zero-based; config names count from 1.
+    case switchWorkspace(Int)
+    case sendToWorkspace(Int)
+    case workspaceBackAndForth
+    case nextWorkspace
+    case previousWorkspace
 }
 
 /// The name each command has in config.toml, and its default key.
@@ -22,11 +28,25 @@ public enum CommandCatalog {
     public struct Entry: Sendable {
         public let name: String
         public let command: Command
-        public let defaultKey: String
+        /// `nil`: no key unless the config sets one.
+        public let defaultKey: String?
         public let summary: String
     }
 
-    public static let entries: [Entry] = [
+    public static let entries: [Entry] = layoutEntries + workspaceEntries
+
+    private static let workspaceEntries: [Entry] =
+        (1 ... Workspaces.count).map {
+            Entry(name: "workspace.\($0)", command: .switchWorkspace($0 - 1), defaultKey: "opt+\($0)", summary: "switch to workspace \($0)")
+        } + (1 ... Workspaces.count).map {
+            Entry(name: "send.\($0)", command: .sendToWorkspace($0 - 1), defaultKey: "opt+shift+\($0)", summary: "send the window to workspace \($0)")
+        } + [
+            Entry(name: "workspace.back-and-forth", command: .workspaceBackAndForth, defaultKey: "ctrl+opt+tab", summary: "the workspace shown before this one"),
+            Entry(name: "workspace.next", command: .nextWorkspace, defaultKey: "opt+cmd+right", summary: "the next workspace"),
+            Entry(name: "workspace.previous", command: .previousWorkspace, defaultKey: nil, summary: "the previous workspace"),
+        ]
+
+    private static let layoutEntries: [Entry] = [
         Entry(name: "focus.left", command: .focus(.left), defaultKey: "opt+left", summary: "focus the column to the left"),
         Entry(name: "focus.right", command: .focus(.right), defaultKey: "opt+right", summary: "focus the column to the right"),
         Entry(name: "focus.up", command: .focus(.up), defaultKey: "opt+up", summary: "focus the window above"),
@@ -62,7 +82,7 @@ public enum CommandCatalog {
     public static func bindings(overrides: [String: String], warnings: inout [String]) -> [KeyBinding: Command] {
         var chosen: [String: KeyBinding?] = [:]
         for entry in entries {
-            chosen[entry.name] = KeyBinding.parse(entry.defaultKey)
+            chosen[entry.name] = entry.defaultKey.flatMap(KeyBinding.parse)
         }
         var configured = Set<String>()
         for (name, text) in overrides.sorted(by: { $0.key < $1.key }) {

@@ -113,6 +113,13 @@ public enum Layout {
         }
     }
 
+    /// Where a window of a hidden workspace waits: its usual size, parked at the right edge of the screen.
+    public static func hidden(_ placement: Placement, area: CGRect) -> Placement {
+        var frame = placement.frame
+        frame.origin.x = area.maxX - parkedSliver
+        return Placement(frame: frame, isParked: true)
+    }
+
     private static func fillsWorkingArea(_ workspace: Workspace, _ settings: LayoutSettings) -> Bool {
         settings.singleWindowFill && workspace.columns.count == 1 && workspace.columns[0].windows.count == 1
     }

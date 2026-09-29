@@ -90,8 +90,7 @@ public final class StateStore {
 
     public func load() -> SavedState? {
         guard let data = try? Data(contentsOf: file) else { return nil }
-        guard let state = try? JSONDecoder().decode(SavedState.self, from: data),
-              state.version == SavedState.currentVersion else {
+        guard let state = SavedState.decode(data) else {
             Log.layout.notice("ignoring an unreadable \(self.file.lastPathComponent, privacy: .public)")
             return nil
         }

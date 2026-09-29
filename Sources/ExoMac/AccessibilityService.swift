@@ -17,8 +17,10 @@ public struct DiscoveredWindow: Sendable {
 public enum WindowEvent: Sendable {
     /// A window was created, or came back from the Dock.
     case appeared(DiscoveredWindow)
-    /// A window was closed or minimized.
+    /// A window was closed.
     case disappeared(WindowID)
+    /// A window went into the Dock.
+    case minimized(WindowID)
     /// A window moved or changed size, whoever did it (exowm included).
     case moved(WindowID)
     /// An app's focused window changed.
@@ -246,7 +248,7 @@ public final class AccessibilityService {
             forget(window)
             onEvent?(.disappeared(window))
         case kAXWindowMiniaturizedNotification:
-            if let window = windowsByElement[element] { onEvent?(.disappeared(window)) }
+            if let window = windowsByElement[element] { onEvent?(.minimized(window)) }
         case kAXWindowMovedNotification, kAXWindowResizedNotification:
             if let window = windowsByElement[element] { onEvent?(.moved(window)) }
         case kAXFocusedWindowChangedNotification:

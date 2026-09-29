@@ -5,7 +5,7 @@ import AppKit
 import ExoCore
 import ExoMac
 
-/// The controller: one workspace on the main display (DESIGN.md §6.2). Everything here runs on the
+/// The controller: nine workspaces on the main display (DESIGN.md §6.2). Everything here runs on the
 /// main actor; ExoCore does the maths and ExoMac talks to macOS.
 @MainActor
 final class WindowManager {
@@ -16,9 +16,23 @@ final class WindowManager {
         case paused(reason: String?)
     }
 
+    /// What the menu bar shows about workspaces.
+    struct WorkspaceSummary: Equatable {
+        var active = 0
+        /// How many workspaces the keys and menu offer.
+        var count = Workspaces.count
+        var labels: [Int: String] = [:]
+        /// Tiled and floating windows in each workspace.
+        var windowCounts = Array(repeating: 0, count: Workspaces.count)
+    }
+
     var onStatusChange: ((Status) -> Void)?
+    var onWorkspacesChange: ((WorkspaceSummary) -> Void)?
     private(set) var status = Status.starting {
         didSet { if status != oldValue { onStatusChange?(status) } }
+    }
+    private(set) var summary = WorkspaceSummary() {
+        didSet { if summary != oldValue { onWorkspacesChange?(summary) } }
     }
     private(set) var isPausedByUser = false
 
@@ -26,6 +40,8 @@ final class WindowManager {
     private var settings = LayoutSettings()
     private var rules: [WindowRule] = []
     private var keyBindings = Config().keyBindings
+    private var workspaceCount = Workspaces.count
+    private var workspaceLabels: [Int: String] = [:]
 
     private let queues = AppQueues()
     private let stateStore = StateStore()
@@ -37,7 +53,12 @@ final class WindowManager {
         }
     }
 
-    private var workspace = Workspace()
+    private var workspaces = Workspaces()
+    /// The workspace on screen.
+    private var workspace: Workspace {
+        get { workspaces.current }
+        set { workspaces.current = newValue }
+    }
     private var area: CGRect?
     private var isManaging = false
     private var isAdopting = false
@@ -53,13 +74,21 @@ final class WindowManager {
     private var lastWrite: [WindowID: ContinuousClock.Instant] = [:]
     private var driftChecks: Set<WindowID> = []
     private var snapBacks: [WindowID: [ContinuousClock.Instant]] = [:]
+    /// Where each parked floating window goes back to when its workspace is shown again.
+    private var floatingFrames: [WindowID: CGRect] = [:]
+    /// The workspace of windows that left because they were minimized or their app was hidden,
+    /// so they come back to it.
+    private var homes: [WindowID: Int] = [:]
 
     private var focusIntent: (window: WindowID, deadline: ContinuousClock.Instant)?
     private var lastFocused: WindowID?
+    /// When exowm last switched workspaces itself: focus reports right after it are echoes.
+    private var lastSwitch: ContinuousClock.Instant?
     private var rescanTimer: Timer?
 
     /// Moves reported this soon after exowm's own write are echoes of it (DESIGN.md §6.5).
     private static let echoWindow: Duration = .milliseconds(800)
+    private static let switchSettle: Duration = .seconds(1)
 
     init() {
         accessibility = AccessibilityService(queues: queues)
@@ -81,6 +110,9 @@ final class WindowManager {
         settings = config.layout
         rules = config.rules
         keyBindings = config.keyBindings
+        workspaceCount = config.workspaceCount
+        workspaceLabels = config.workspaceLabels
+        updateSummary()
         guard isManaging else { return }
         if keysChanged {
             hotkeys.unregisterAll()
@@ -93,6 +125,11 @@ final class WindowManager {
     func setPaused(_ paused: Bool) {
         isPausedByUser = paused
         updateManagement()
+    }
+
+    /// From the menu.
+    func showWorkspace(_ index: Int) {
+        switchWorkspace(to: index)
     }
 
     /// Unparks every window before quitting; `completion` runs once the writes are done.
@@ -123,8 +160,9 @@ final class WindowManager {
         blocker = running
     }
 
-    /// Takes over every eligible window on screen. The saved layout comes back for windows that are
-    /// still there; the others join at the end in their current left-to-right order.
+    /// Takes over every eligible window on screen. Windows still around from the saved layout go back
+    /// to their workspace and place; the others join their rule's workspace, or the shown one, in
+    /// their current left-to-right order.
     private func adoptWindows() {
         isAdopting = true
         status = .starting
@@ -134,48 +172,65 @@ final class WindowManager {
             guard !self.isPausedByUser, self.blocker == nil else { return }
             self.area = ScreenGeometry.workingArea()
             self.resetFrames()
-            let tiled = windows
-                .filter { Eligibility.classify($0.snapshot, rules: self.rules) == .tile }
-                .sorted { ($0.snapshot.frame.minX, $0.snapshot.windowID) < ($1.snapshot.frame.minX, $1.snapshot.windowID) }
-            var widths: [WindowID: Double] = [:]
-            for window in tiled {
-                widths[window.id] = self.initialWidth(of: window)
+
+            var tiled: [DiscoveredWindow] = []
+            var floating: [DiscoveredWindow] = []
+            let ordered = windows.sorted {
+                ($0.snapshot.frame.minX, $0.snapshot.windowID) < ($1.snapshot.frame.minX, $1.snapshot.windowID)
+            }
+            for window in ordered {
+                switch Eligibility.classify(window.snapshot, rules: self.rules) {
+                case .tile: tiled.append(window)
+                case .float: floating.append(window)
+                case .ignore: continue
+                }
                 self.appNames[window.id] = window.snapshot.appName
             }
-            let present = tiled.map(\.id)
-            if let saved = self.stateStore.load() {
-                self.workspace = saved.workspace.restored(keeping: present) { widths[$0] ?? self.settings.defaultWidth }
-                self.minimumWidths = saved.minimumWidths.filter { widths[$0.key] != nil }
-                let kept = Set(saved.workspace.windows).intersection(present).count
-                Log.layout.notice("restored the saved layout: \(kept) of \(present.count) windows kept their place")
-            } else {
-                self.workspace = Workspace()
-                for window in present {
-                    self.workspace.append(window, width: widths[window] ?? self.settings.defaultWidth)
-                }
+            let found = Dictionary((tiled + floating).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let saved = self.stateStore.load()
+            self.workspaces = (saved?.workspaces ?? Workspaces()).restored(
+                tiled: tiled.map(\.id),
+                floating: floating.map(\.id),
+                home: { found[$0].flatMap { self.rules.effects(for: $0.snapshot).workspace } },
+                width: { found[$0].map(self.initialWidth(of:)) ?? self.settings.defaultWidth }
+            )
+            self.minimumWidths = saved?.minimumWidths.filter { found[$0.key] != nil } ?? [:]
+            if let saved {
+                let kept = saved.workspaces.tiledWindows.filter { found[$0] != nil }.count
+                Log.layout.notice("restored the saved layout: \(kept) of \(tiled.count) tiled windows kept their place")
+            }
+            for window in floating {
+                self.floatingFrames[window.id] = self.onScreen(window.snapshot.frame)
             }
             self.isManaging = true
             self.registerHotkeys()
-            Log.layout.notice("managing \(tiled.count) windows")
-            self.selectFrontmostWindow()
+            Log.layout.notice("managing \(tiled.count) tiled and \(floating.count) floating windows")
+            self.showFrontmostWindow(floating: floating)
         }
     }
 
-    private func selectFrontmostWindow() {
-        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
-            relayout()
-            return
-        }
-        accessibility.focusedWindow(of: pid) { [weak self] window in
+    /// Shows the workspace holding the window that has focus, then parks the other workspaces.
+    private func showFrontmostWindow(floating: [DiscoveredWindow]) {
+        let finish: @MainActor (WindowID?) -> Void = { [weak self] focused in
             guard let self else { return }
-            if let window, self.workspace.contains(window) {
-                self.workspace.select(window)
-                self.lastFocused = window
-            } else if let first = self.workspace.windows.first {
+            if let focused, let home = self.workspaces.index(of: focused) {
+                self.workspaces.activate(home)
+                if self.workspace.contains(focused) { self.workspace.select(focused) }
+                self.lastFocused = focused
+            }
+            if self.workspace.selection == nil, let first = self.workspace.columns.first?.activeWindow {
                 self.workspace.select(first)
+            }
+            for window in floating where self.workspaces.floating[window.id] != self.workspaces.active {
+                self.parkFloating(window.id, from: window.snapshot.frame)
             }
             self.relayout()
         }
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
+            finish(nil)
+            return
+        }
+        accessibility.focusedWindow(of: pid) { focused in finish(focused) }
     }
 
     private func stopManaging(completion: @escaping @Sendable @MainActor () -> Void) {
@@ -190,14 +245,12 @@ final class WindowManager {
         }
     }
 
-    /// Moves every parked window fully back on screen, moving it as little as possible.
+    /// Moves every parked window fully back on screen: floating ones where they were, tiled ones as
+    /// little as possible.
     private func unparkAll() {
-        guard let area else { return }
         for (window, placement) in targets where placement.isParked {
             guard let element = accessibility.element(for: window) else { continue }
-            var frame = placement.frame
-            frame.origin.x = min(max(frame.minX, area.minX), max(area.maxX - frame.width, area.minX))
-            writer.write(frame, to: window, element: element)
+            writer.write(floatingFrames[window] ?? onScreen(placement.frame), to: window, element: element)
         }
     }
 
@@ -208,6 +261,15 @@ final class WindowManager {
         lastWrite = [:]
         driftChecks = []
         snapBacks = [:]
+        floatingFrames = [:]
+    }
+
+    /// `frame` moved horizontally as little as possible to be fully on screen.
+    private func onScreen(_ frame: CGRect) -> CGRect {
+        guard let area else { return frame }
+        var frame = frame
+        frame.origin.x = min(max(frame.minX, area.minX), max(area.maxX - frame.width, area.minX))
+        return frame
     }
 
     // MARK: Commands
@@ -255,6 +317,16 @@ final class WindowManager {
         case .balanceColumn:
             workspace.balanceSelectedColumn()
             relayout()
+        case let .switchWorkspace(index):
+            switchWorkspace(to: index)
+        case let .sendToWorkspace(index):
+            sendFocusedWindow(to: index)
+        case .workspaceBackAndForth:
+            if let previous = workspaces.previous { switchWorkspace(to: previous) }
+        case .nextWorkspace:
+            switchWorkspace(to: (workspaces.active + 1) % workspaceCount)
+        case .previousWorkspace:
+            switchWorkspace(to: (workspaces.active + workspaceCount - 1) % workspaceCount)
         }
     }
 
@@ -268,28 +340,108 @@ final class WindowManager {
         }
     }
 
+    // MARK: Workspaces
+
+    /// Shows another workspace: its windows come back and the others park (DESIGN.md §3.10).
+    /// `following`: a window focused there, which gets selected; otherwise exowm focuses the
+    /// workspace's selection.
+    private func switchWorkspace(to index: Int, following window: WindowID? = nil) {
+        guard isManaging, index != workspaces.active, index < workspaceCount || window != nil else { return }
+        let previous = workspaces.active
+        workspaces.activate(index)
+        lastSwitch = .now
+        for (floatingWindow, home) in workspaces.floating {
+            if home == previous {
+                parkFloating(floatingWindow)
+            } else if home == index {
+                unparkFloating(floatingWindow)
+            }
+        }
+        if let window, workspace.contains(window) { workspace.select(window) }
+        relayout()
+        if window == nil { focusSelection() }
+        Log.layout.info("showing workspace \(index + 1)")
+    }
+
+    /// Sends the focused window (a floating one if that's what has focus) to another workspace.
+    /// Focus stays on this workspace.
+    private func sendFocusedWindow(to index: Int) {
+        guard index < workspaceCount, index != workspaces.active else { return }
+        let focusedFloating = lastFocused.flatMap { workspaces.floating[$0] == workspaces.active ? $0 : nil }
+        guard let window = focusedFloating ?? workspace.selection else { return }
+        workspaces.send(window, to: index)
+        if focusedFloating != nil { parkFloating(window) }
+        relayout()
+        focusSelection()
+    }
+
+    /// Hides a floating window at the right edge, remembering where it was.
+    private func parkFloating(_ window: WindowID) {
+        accessibility.frame(of: window) { [weak self] frame in
+            guard let self, let frame else { return }
+            self.parkFloating(window, from: frame)
+        }
+    }
+
+    private func parkFloating(_ window: WindowID, from frame: CGRect) {
+        guard isManaging, let area, let element = accessibility.element(for: window),
+              let home = workspaces.floating[window], home != workspaces.active else { return }
+        if targets[window]?.isParked != true {
+            floatingFrames[window] = onScreen(frame)
+        }
+        let parked = Layout.hidden(Placement(frame: frame, isParked: false), area: area)
+        targets[window] = parked
+        lastWrite[window] = .now
+        writer.write(parked.frame, to: window, element: element)
+    }
+
+    private func unparkFloating(_ window: WindowID) {
+        guard targets[window]?.isParked == true, let element = accessibility.element(for: window) else { return }
+        targets[window] = nil
+        lastWrite[window] = .now
+        if let frame = floatingFrames.removeValue(forKey: window) {
+            writer.write(frame, to: window, element: element)
+        }
+    }
+
+    private func updateSummary() {
+        var counts = workspaces.spaces.map(\.windows.count)
+        for home in workspaces.floating.values {
+            counts[home] += 1
+        }
+        summary = WorkspaceSummary(
+            active: workspaces.active, count: workspaceCount, labels: workspaceLabels, windowCounts: counts
+        )
+    }
+
     // MARK: Layout
 
-    /// Scrolls to reveal the selection, then sends every window whose placement changed to the writer.
+    /// Scrolls to reveal the selection, then sends every tiled window whose placement changed to the
+    /// writer. Windows of hidden workspaces keep their usual size, parked at the right edge.
     private func relayout() {
         guard isManaging, let area else { return }
         workspace.scrollOffset = Layout.revealOffset(
             for: workspace, area: area, settings: settings, minimumWidths: minimumWidths
         )
-        for (window, placement) in Layout.placements(
-            for: workspace, area: area, settings: settings, minimumWidths: minimumWidths
-        ) where targets[window] != placement {
-            guard let element = accessibility.element(for: window) else { continue }
-            targets[window] = placement
-            lastWrite[window] = .now
-            writer.write(placement.frame, to: window, element: element)
+        for (index, space) in workspaces.spaces.enumerated() {
+            let shown = index == workspaces.active
+            for (window, placement) in Layout.placements(
+                for: space, area: area, settings: settings, minimumWidths: minimumWidths
+            ) {
+                let target = shown ? placement : Layout.hidden(placement, area: area)
+                guard targets[window] != target, let element = accessibility.element(for: window) else { continue }
+                targets[window] = target
+                lastWrite[window] = .now
+                writer.write(target.frame, to: window, element: element)
+            }
         }
-        status = .managing(windows: workspace.windows.count)
+        status = .managing(windows: workspaces.tiledWindows.count + workspaces.floating.count)
+        updateSummary()
         stateStore.save(savedState)
     }
 
     private var savedState: SavedState {
-        SavedState(workspace: workspace, minimumWidths: minimumWidths)
+        SavedState(workspaces: workspaces, minimumWidths: minimumWidths)
     }
 
     /// The width a rule gives the window's new column, or the default.
@@ -312,7 +464,8 @@ final class WindowManager {
     /// A window that stays wider than asked has a minimum width: remember it, so its column makes room.
     /// Differences under 16 pt are apps rounding to their own grid, like a terminal's character cells.
     private func learnMinimumWidth(of window: WindowID, target: CGRect, observed: CGRect) -> Bool {
-        guard observed.width > target.width + 16, observed.width > minimumWidths[window] ?? 0 else { return false }
+        guard !workspaces.isFloating(window), observed.width > target.width + 16,
+              observed.width > minimumWidths[window] ?? 0 else { return false }
         minimumWidths[window] = observed.width
         let app = appNames[window] ?? "pid \(window.pid)"
         Log.layout.notice(
@@ -333,6 +486,8 @@ final class WindowManager {
             admit(window)
         case let .disappeared(window):
             remove(window)
+        case let .minimized(window):
+            remove(window, rememberingHome: true)
         case let .moved(window):
             windowMoved(window)
         case let .focused(window):
@@ -343,8 +498,10 @@ final class WindowManager {
             accessibility.focusedWindow(of: pid) { [weak self] window in
                 if let window { self?.focusChanged(to: window) }
             }
-        case let .appTerminated(pid), let .appHidden(pid):
+        case let .appTerminated(pid):
             removeWindows(of: pid)
+        case let .appHidden(pid):
+            removeWindows(of: pid, rememberingHome: true)
         case let .appUnhidden(pid):
             accessibility.scan(pid)
         case .appLaunched:
@@ -353,7 +510,7 @@ final class WindowManager {
             accessibility.scanEveryApp()
         case .screensChanged:
             area = ScreenGeometry.workingArea()
-            targets = [:]
+            targets = targets.filter { workspaces.isFloating($0.key) }
             relayout()
         }
     }
@@ -367,46 +524,78 @@ final class WindowManager {
         }
     }
 
+    /// A new window joins the workspace it left from (if minimized or hidden), its rule's workspace,
+    /// or the shown one. Tiled windows get a new column; floating ones are parked if that workspace is hidden.
     private func admit(_ window: DiscoveredWindow) {
-        guard Eligibility.classify(window.snapshot, rules: rules) == .tile, !workspace.contains(window.id) else { return }
-        workspace.insert(window.id, width: initialWidth(of: window))
+        guard workspaces.index(of: window.id) == nil else { return }
+        let disposition = Eligibility.classify(window.snapshot, rules: rules)
+        if case .ignore = disposition { return }
+        let home = homes.removeValue(forKey: window.id)
+            ?? rules.effects(for: window.snapshot).workspace
+            ?? workspaces.active
         appNames[window.id] = window.snapshot.appName
-        Log.windows.info("admitted \(window.id, privacy: .public) (\(window.snapshot.appName, privacy: .public))")
-        relayout()
+        if disposition == .tile {
+            workspaces.addTiled(window.id, to: home, width: initialWidth(of: window))
+            Log.windows.info("admitted \(window.id, privacy: .public) (\(window.snapshot.appName, privacy: .public))")
+        } else {
+            workspaces.addFloating(window.id, to: home)
+        }
+        // A window restored from the Dock may report its focus before exowm knows it: follow it now.
+        if home != workspaces.active, lastFocused == window.id {
+            switchWorkspace(to: home, following: window.id)
+        } else if disposition == .tile {
+            relayout()
+        } else {
+            if home != workspaces.active {
+                parkFloating(window.id, from: window.snapshot.frame)
+            }
+            updateSummary()
+        }
     }
 
-    private func remove(_ window: WindowID) {
-        guard workspace.contains(window) else { return }
-        let wasSelected = workspace.selection == window
-        workspace.remove(window)
+    /// `rememberingHome`: the window may come back (from the Dock, or when its app is unhidden) and
+    /// should return to this workspace.
+    private func remove(_ window: WindowID, rememberingHome: Bool = false) {
+        guard let home = workspaces.index(of: window) else { return }
+        if rememberingHome { homes[window] = home }
+        let wasSelected = home == workspaces.active && workspace.selection == window
+        workspaces.remove(window)
         targets[window] = nil
         settled[window] = nil
         minimumWidths[window] = nil
         appNames[window] = nil
         lastWrite[window] = nil
         snapBacks[window] = nil
+        floatingFrames[window] = nil
         relayout()
         if wasSelected { recoverFocus() }
     }
 
-    private func removeWindows(of pid: pid_t) {
-        for window in workspace.windows where window.pid == pid {
-            remove(window)
+    private func removeWindows(of pid: pid_t, rememberingHome: Bool = false) {
+        for window in workspaces.tiledWindows + workspaces.floating.keys where window.pid == pid {
+            remove(window, rememberingHome: rememberingHome)
         }
     }
 
-    /// Brings the strip in line with a fresh list of an app's windows.
+    /// Brings exowm in line with a fresh list of an app's windows, including windows that a rule
+    /// change turned from tiled to floating or back (they stay on their workspace).
     private func reconcile(_ pid: pid_t, _ windows: [DiscoveredWindow]) {
         let listed = Set(windows.map(\.id))
-        for window in workspace.windows where window.pid == pid && !listed.contains(window) {
+        for window in workspaces.tiledWindows + workspaces.floating.keys where window.pid == pid && !listed.contains(window) {
             remove(window)
         }
         for window in windows {
-            if Eligibility.classify(window.snapshot, rules: rules) == .tile {
-                admit(window)
-            } else {
+            let disposition = Eligibility.classify(window.snapshot, rules: rules)
+            let floating = workspaces.isFloating(window.id)
+            switch disposition {
+            case .ignore:
                 remove(window.id)
+            case .tile where floating, .float where workspaces.index(of: window.id) != nil && !floating:
+                remove(window.id, rememberingHome: true)
+            default:
+                break
             }
+            admit(window)
         }
     }
 
@@ -420,6 +609,8 @@ final class WindowManager {
         lastFocused = window
     }
 
+    /// Follows focus that exowm didn't cause: a click, ⌘-Tab, an app raising a window. Focus landing on
+    /// a hidden workspace's window shows that workspace (DESIGN.md §3.5).
     private func focusChanged(to window: WindowID) {
         lastFocused = window
         if let intent = focusIntent {
@@ -430,6 +621,13 @@ final class WindowManager {
             // Other focus changes while exowm's own request settles are noise from the hand-off.
             if ContinuousClock.now < intent.deadline { return }
             focusIntent = nil
+        }
+        guard let home = workspaces.index(of: window) else { return }
+        if home != workspaces.active {
+            // Right after a switch, windows that just parked may still report focus.
+            if let lastSwitch, lastSwitch.duration(to: .now) < Self.switchSettle { return }
+            switchWorkspace(to: home, following: window)
+            return
         }
         guard workspace.contains(window), workspace.selection != window else { return }
         workspace.select(window)
@@ -445,7 +643,7 @@ final class WindowManager {
                   let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
             self.accessibility.focusedWindow(of: pid) { [weak self] focused in
                 guard let self else { return }
-                if let focused, self.workspace.contains(focused) {
+                if let focused, self.workspaces.index(of: focused) != nil {
                     self.focusChanged(to: focused)
                 } else {
                     self.focusSelection()
@@ -466,7 +664,8 @@ final class WindowManager {
         }
     }
 
-    /// Puts a window back where the layout wants it, once the user lets go of the mouse.
+    /// Puts a window back where the layout wants it (or parked, for a hidden workspace), once the
+    /// user lets go of the mouse.
     private func checkDrift(_ window: WindowID) {
         accessibility.frame(of: window) { [weak self] frame in
             guard let self else { return }
@@ -486,11 +685,11 @@ final class WindowManager {
                 return
             }
             self.driftChecks.remove(window)
-            self.snapBack(window)
+            self.snapBack(window, from: frame)
         }
     }
 
-    private func snapBack(_ window: WindowID) {
+    private func snapBack(_ window: WindowID, from frame: CGRect) {
         let now = ContinuousClock.now
         let recent = (snapBacks[window] ?? []).filter { $0.duration(to: now) < .seconds(10) }
         guard recent.count < 5 else {
@@ -499,8 +698,12 @@ final class WindowManager {
         }
         snapBacks[window] = recent + [now]
         Log.layout.info("\(window, privacy: .public) was moved; putting it back")
-        targets[window] = nil
-        relayout()
+        if workspaces.isFloating(window) {
+            parkFloating(window, from: frame)
+        } else {
+            targets[window] = nil
+            relayout()
+        }
     }
 
     /// A safety net for notifications that never arrive (DESIGN.md §7).

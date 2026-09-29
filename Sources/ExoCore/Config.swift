@@ -10,6 +10,10 @@ public struct Config: Equatable, Sendable {
     public var layout = LayoutSettings()
     public var keyBindings: [KeyBinding: Command]
     public var rules: [WindowRule] = []
+    /// How many workspaces the keys and menu offer, from 1.
+    public var workspaceCount = Workspaces.count
+    /// Labels shown instead of workspace numbers, by zero-based index.
+    public var workspaceLabels: [Int: String] = [:]
 
     public init() {
         var ignored: [String] = []
@@ -34,6 +38,9 @@ public struct Config: Equatable, Sendable {
         config.keyBindings = CommandCatalog.bindings(overrides: file.keys?.bindings ?? [:], warnings: &warnings)
         config.rules = (file.rules ?? []).enumerated().compactMap { index, rule in
             rule.rule(number: index + 1, warnings: &warnings)
+        }
+        if let workspaces = file.workspaces {
+            workspaces.apply(to: &config, warnings: &warnings)
         }
         return (config, warnings)
     }
@@ -109,6 +116,7 @@ private struct ConfigFile: Decodable {
     var layout: LayoutSection?
     var keys: KeysSection?
     var rules: [RuleSection]?
+    var workspaces: WorkspacesSection?
     var unknownKeys: [String]
 
     init(from decoder: any Decoder) throws {
@@ -116,8 +124,10 @@ private struct ConfigFile: Decodable {
         layout = try container.value("layout")
         keys = try container.value("keys")
         rules = try container.value("rules")
+        workspaces = try container.value("workspaces")
         unknownKeys = container.unknownKeys(known: Self.known, prefix: "")
             + (layout?.unknownKeys ?? [])
+            + (workspaces?.unknownKeys ?? [])
             + (rules ?? []).flatMap(\.unknownKeys)
     }
 }
@@ -226,10 +236,17 @@ private struct RuleSection: Decodable {
     static let known: Set = ["bundle_id", "app", "title", "role", "subrole", "float", "width", "workspace"]
 
     var rule: WindowRule
+    /// As written: `workspace = 3` and `workspace = "3"` both work.
+    var workspace: String?
     var unknownKeys: [String]
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: AnyKey.self)
+        if let name = try? container.decodeIfPresent(String.self, forKey: AnyKey("workspace")) {
+            workspace = name
+        } else if let number = try container.decodeIfPresent(Int.self, forKey: AnyKey("workspace")) {
+            workspace = String(number)
+        }
         rule = try WindowRule(
             bundleID: container.value("bundle_id"),
             appName: container.value("app"),
@@ -257,6 +274,45 @@ private struct RuleSection: Decodable {
             warnings.append("rules[\(number)].width must be between 0.05 and 1; ignored")
             rule.width = nil
         }
+        if let workspace {
+            if let index = Int(workspace), (1 ... Workspaces.count).contains(index) {
+                rule.workspace = index - 1
+            } else {
+                warnings.append("rules[\(number)].workspace must be 1 to \(Workspaces.count); ignored")
+            }
+        }
         return rule
+    }
+}
+
+private struct WorkspacesSection: Decodable {
+    static let known: Set = ["count", "labels"]
+
+    var count: Int?
+    var labels: [String: String]?
+    var unknownKeys: [String]
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: AnyKey.self)
+        count = try container.value("count")
+        labels = try container.value("labels")
+        unknownKeys = container.unknownKeys(known: Self.known, prefix: "workspaces.")
+    }
+
+    func apply(to config: inout Config, warnings: inout [String]) {
+        if let count {
+            if (1 ... Workspaces.count).contains(count) {
+                config.workspaceCount = count
+            } else {
+                warnings.append("workspaces.count must be between 1 and \(Workspaces.count)")
+            }
+        }
+        for (name, label) in (labels ?? [:]).sorted(by: { $0.key < $1.key }) {
+            if let number = Int(name), (1 ... Workspaces.count).contains(number) {
+                config.workspaceLabels[number - 1] = label
+            } else {
+                warnings.append("workspaces.labels: there's no workspace \"\(name)\"")
+            }
+        }
     }
 }

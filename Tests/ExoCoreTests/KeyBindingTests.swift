@@ -28,12 +28,22 @@ struct KeyBindingTests {
 
     @Test func everyDefaultKeyParses() {
         for entry in CommandCatalog.entries {
-            #expect(KeyBinding.parse(entry.defaultKey) != nil, "\(entry.name): \(entry.defaultKey)")
+            guard let key = entry.defaultKey else { continue }
+            #expect(KeyBinding.parse(key) != nil, "\(entry.name): \(key)")
         }
     }
 
     @Test func noTwoCommandsShareADefaultKey() {
-        let keys = CommandCatalog.entries.compactMap { KeyBinding.parse($0.defaultKey) }
+        let keys = CommandCatalog.entries.compactMap { $0.defaultKey.flatMap(KeyBinding.parse) }
         #expect(Set(keys).count == keys.count)
+    }
+
+    @Test func workspaceCommandsUseTheOmniWMKeys() {
+        let bindings = Config().keyBindings
+        #expect(bindings[KeyBinding.parse("opt+1")!] == .switchWorkspace(0))
+        #expect(bindings[KeyBinding.parse("opt+shift+9")!] == .sendToWorkspace(8))
+        #expect(bindings[KeyBinding.parse("ctrl+opt+tab")!] == .workspaceBackAndForth)
+        #expect(bindings[KeyBinding.parse("opt+cmd+right")!] == .nextWorkspace)
+        #expect(!bindings.values.contains(.previousWorkspace))
     }
 }

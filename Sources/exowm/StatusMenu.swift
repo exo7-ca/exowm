@@ -12,6 +12,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     var onMenuWillOpen: (() -> Void)?
     var onOpenConfig: (() -> Void)?
     var onReloadConfig: (() -> Void)?
+    var onSelectWorkspace: ((Int) -> Void)?
     var windowListFile: URL? {
         didSet { openListItem.isEnabled = windowListFile != nil }
     }
@@ -22,6 +23,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let conflictItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let configItem = NSMenuItem(title: "Config: loading…", action: nil, keyEquivalent: "")
     private let pauseItem = NSMenuItem(title: "Pause", action: nil, keyEquivalent: "p")
+    private let workspacesItem = NSMenuItem(title: "Workspaces", action: nil, keyEquivalent: "")
     private let openListItem = NSMenuItem(title: "Open Window List", action: nil, keyEquivalent: "")
     private var hasPermission = true
     private var isPaused = false
@@ -43,6 +45,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         configItem.isEnabled = false
         menu.addItem(configItem)
         menu.addItem(.separator())
+        workspacesItem.submenu = NSMenu()
+        menu.addItem(workspacesItem)
         pauseItem.action = #selector(togglePause)
         pauseItem.target = self
         menu.addItem(pauseItem)
@@ -57,6 +61,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(command("Quit \(AppInfo.name)", #selector(quit), key: "q"))
 
         statusItem.menu = menu
+        statusItem.button?.imagePosition = .imageLeading
         updateSymbol()
     }
 
@@ -87,6 +92,23 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         conflictItem.isHidden = names.isEmpty
     }
 
+    /// The shown workspace next to the icon (its label, or its number), and every workspace in a submenu.
+    func showWorkspaces(active: Int, count: Int, labels: [Int: String], windowCounts: [Int]) {
+        statusItem.button?.title = " " + (labels[active] ?? "\(active + 1)")
+        let submenu = NSMenu()
+        for index in 0 ..< count {
+            let windows = windowCounts.indices.contains(index) ? windowCounts[index] : 0
+            let name = labels[index].map { "\(index + 1) \($0)" } ?? "\(index + 1)"
+            let contents = windows == 0 ? "empty" : "\(windows) window\(windows == 1 ? "" : "s")"
+            let item = NSMenuItem(title: "\(name) — \(contents)", action: #selector(selectWorkspace(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = index
+            item.state = index == active ? .on : .off
+            submenu.addItem(item)
+        }
+        workspacesItem.submenu = submenu
+    }
+
     /// `details` (warnings, or the error) go in a submenu.
     func showConfig(_ title: String, details: [String]) {
         configItem.title = title
@@ -105,6 +127,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         onMenuWillOpen?()
+    }
+
+    @objc private func selectWorkspace(_ sender: NSMenuItem) {
+        onSelectWorkspace?(sender.tag)
     }
 
     @objc private func togglePause() {

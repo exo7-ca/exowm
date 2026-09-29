@@ -41,7 +41,8 @@ public struct Column: Equatable, Codable, Sendable {
         weights[window] ?? 1
     }
 
-    var activeWindow: WindowID? {
+    /// `active` if it's still in the column, else the top window.
+    public var activeWindow: WindowID? {
         if let active, windows.contains(active) { return active }
         return windows.first
     }

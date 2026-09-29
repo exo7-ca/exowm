@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** draft 0.6 · 2026-09-29 · living document · M0–M3 done
+> **Status:** draft 0.7 · 2026-09-29 · living document · M0–M4 done
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -132,8 +132,8 @@ These are checked after every state change in debug builds; a violation is a bug
 | New window | If eligible and no rule says otherwise: new column right of the selected column, at the default width, focused and scrolled into view. A rule can send it to another workspace, where it is parked. |
 | Eligibility | See *Which windows exowm manages* below. |
 | Close | The window leaves its column, an empty column is removed, and the strip closes the gap. |
-| Minimise | The window leaves the strip. When restored, it comes back as a new column next to the selected one. |
-| App hidden (⌘H) | Its windows leave the layout but keep their slots; unhiding restores them. Until M9 they come back as new columns next to the focused one instead. |
+| Minimise | The window leaves the strip. When restored, it comes back as a new column on its own workspace, and that workspace is shown. |
+| App hidden (⌘H) | Its windows leave the layout but keep their slots; unhiding restores them. Until M9 they come back as new columns on their own workspace instead of in their old slot. |
 | Native fullscreen | Left to macOS (the window lives on its own Space). Its slot is kept and restored on exit. |
 | Maximise (exowm) | ⌥↩ makes the focused window cover the working area until you toggle it back. Nothing else moves. |
 | Moved by the mouse | A tiled window dragged by the user snaps back to its slot. Dragging to reorder may come later. |
@@ -175,11 +175,14 @@ These are checked after every state change in debug builds; a violation is a bug
 
 ### 3.10 Workspaces
 
-- There are nine workspaces, "1"–"9", all on the one display, with optional labels (today's ❤️ on 6 and 🚀 on 7).
+- There are nine workspaces, "1"–"9", all on the one display, with optional labels (today's ❤️ on 6 and 🚀 on 7). `[workspaces] count` limits how many of them the keys and menu offer.
 - **Switch** (⌥1–9): the current workspace's windows park and the target's windows unpark. Switching is instant in v1; an animated slide may come later.
-- **Send** (⌥⇧1–9): the focused window leaves its column and becomes a new column right of the target workspace's selection, parked because that workspace is hidden. Focus stays where it is.
-- ⌃⌥Tab goes back and forth between the last two workspaces; ⌥⌘→ goes to the next one.
-- A menu-bar item shows the current workspace.
+- **Send** (⌥⇧1–9): the focused window leaves its column and becomes a new column right of the target workspace's selection, as wide as its old column and parked because that workspace is hidden. Focus stays on the current workspace. A focused floating window moves the same way.
+- ⌃⌥Tab goes back and forth between the last two workspaces; ⌥⌘→ goes to the next one. "Previous workspace" has no key by default, which keeps ⌥⌘← for browsers' "previous tab".
+- **Floating windows** belong to the workspace they appeared on. They park with it and come back exactly where they were.
+- **Following focus:** focus landing on a hidden workspace's window (a click, ⌘-Tab, the Dock) shows that workspace. For a second after exowm switches, focus reports from windows that just parked are ignored, so it can't bounce back.
+- A window that leaves because it was minimized or its app was hidden comes back to its own workspace. A rule can start an app on a given workspace (`workspace = 6`).
+- A menu-bar item shows the current workspace (its label, or its number), with a submenu listing every workspace and its windows.
 - All workspaces live on the display's single native Space. Windows on other native Spaces are ignored until their Space becomes current.
 
 ### 3.11 Docking and undocking
@@ -223,8 +226,9 @@ The defaults copy today's OmniWM bindings (muscle memory), plus ChainYourMac-sty
 | Raise floating windows | ⌥⇧R | |
 | Switch to workspace 1–9 | ⌥1–9 | |
 | Send window to workspace 1–9 | ⌥⇧1–9 | |
-| Previous workspace (back and forth) | ⌃⌥Tab | |
-| Next workspace | ⌥⌘→ | |
+| Back and forth | ⌃⌥Tab | The workspace shown before this one |
+| Next workspace | ⌥⌘→ | Wraps from the last to the first |
+| Previous workspace | — | Keeps ⌥⌘← free for browsers' "previous tab" |
 | Rescue all windows | Menu item | Unparks everything; also runs on quit |
 
 Hotkeys use Carbon `RegisterEventHotKey`, like OmniWM. It needs no extra permission, and Option-only combinations work with it on your macOS 27 (your OmniWM bindings use it today).
@@ -371,7 +375,7 @@ This is a lighter version of OmniWM's pipeline (intake, world, effector, surface
 - **Problems:** a TOML syntax error, or a value of the wrong type, rejects the whole file: exowm keeps the last good config and shows why in the menu. Anything else is skipped with a warning listed in the menu, and the rest applies. That covers an unknown setting, a value out of range, an unknown command, a key it can't read and an unusable rule.
 - **Keys:** `"command" = "modifiers+key"`, with ctrl, opt, shift and cmd; `"none"` turns a command's key off. A key set in the config takes precedence over a default that uses the same key.
 - **First run:** exowm writes a starter file with every setting at its default, every command with its key, and the two rules.
-- **Runtime state** (not config) lives in `~/.local/state/exowm/state.json`: the layout, restored after an exowm restart for windows whose apps kept running.
+- **Runtime state** (not config) lives in `~/.local/state/exowm/state.json`: every workspace's layout, floating windows' workspaces and the shown workspace, restored after an exowm restart for windows whose apps kept running. Its format has a version number; M3's single-workspace file is read as workspace 1.
 
 ```toml
 # ~/.config/exowm/config.toml (applied on save)
@@ -518,7 +522,7 @@ Source: [OmniNull/OmniWM](https://github.com/OmniNull/OmniWM). Its [architecture
 | ✅ M1 Strip | One workspace; windows join and leave; window-level check; one window per column; focus ←/→; move column; width presets; minimal reveal; parking; hard-coded keys; echo filters; unpark on quit | You can work for an hour on the LG with it |
 | ✅ M2 Stacks | 1–3 windows per column; stack, pop, move; reorder; focus ↑/↓; heights by weight; refusing a fourth window | Stacking feels right |
 | ✅ M3 Config | TOML with live reload; keys, gaps, widths, rules; layout survives exowm restarts (same window IDs) | Saving the file changes behaviour instantly |
-| M4 Workspaces | 1–9 with switch, send, back-and-forth; parking hidden workspaces; following ⌘-Tab; drift repair; menu-bar indicator | Your ⌥1–9 workflow works |
+| ✅ M4 Workspaces | 1–9 with switch, send, back-and-forth; parking hidden workspaces; following ⌘-Tab; drift repair; menu-bar indicator | Your ⌥1–9 workflow works |
 | M5 Animation | Spike SkyLight vs Accessibility moves; display link; springs; mailboxes | Scrolling looks smooth on both screens |
 | M6 Focus border | Border panel that follows the animation | The border tracks the focused window mid-animation |
 | M7 Tabbed columns | Tabbed mode, tab bar overlay, click to switch | ⌥T flips a stack to tabs and back |
@@ -583,3 +587,4 @@ None right now.
 - *0.4 (2026-09-28): M1 done. Rectangle and Rectangle Pro only warn; hidden apps come back as new columns until M9; SideHiding isn't needed with one display; PrivateAPIs.swift imported unchanged.*
 - *0.5 (2026-09-29): M2 done. Columns remember their last-focused window; height nudges and balance defined; refusals beep until M6; frames are written position first (§6.5).*
 - *0.6 (2026-09-29): M3 done. config.toml with live reload (layout, keys, rules), how problems are handled, starter file, saved layout; `reveal = "center"`; the window list shows bundle IDs.*
+- *0.7 (2026-09-29): M4 done. Floating windows park with their workspace; sent windows keep their width; minimized and hidden windows return to their own workspace; following focus settles for a second after a switch; "previous workspace" has no default key; state.json version 2.*
