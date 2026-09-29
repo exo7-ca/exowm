@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** draft 0.3 · 2026-09-28 · living document
+> **Status:** draft 0.3.2 · 2026-09-28 · living document
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -129,7 +129,7 @@ These are checked after every state change in debug builds; a violation is a bug
 | Event | Behaviour |
 |---|---|
 | New window | If eligible and no rule says otherwise: new column right of the selected column, at the default width, focused and scrolled into view. A rule can send it to another workspace, where it is parked. |
-| Eligibility | Tiled when: role `AXWindow`, subrole `AXStandardWindow`, resizable, not minimised, not in native fullscreen, owned by a regular app. Windows of apps without a Dock icon (menu-bar utilities, Notification Centre, other window managers' overlays) are ignored. Other non-standard or fixed-size windows (dialogs, panels) float. |
+| Eligibility | See *Which windows exowm manages* below. |
 | Close | The window leaves its column, an empty column is removed, and the strip closes the gap. |
 | Minimise | The window leaves the strip. When restored, it comes back as a new column next to the selected one. |
 | App hidden (⌘H) | Its windows leave the layout but keep their slots; unhiding restores them. |
@@ -138,6 +138,14 @@ These are checked after every state change in debug builds; a violation is a bug
 | Moved by the mouse | A tiled window dragged by the user snaps back to its slot. Dragging to reorder may come later. |
 | App quits | All its windows leave. |
 | Window recreated | Ghostty and browsers sometimes destroy and recreate a window. If the new one appears within a short grace period, it inherits the old slot (M9). |
+
+**Which windows exowm manages.** The checks run in this order:
+
+1. **Not on the window server's normal level (0): ignored.** This covers always-on-top windows (picture-in-picture video, meeting controls, floating palettes, apps set to "keep on top"), which stay visible on every workspace, and desktop or menu-bar windows. The level comes from the window server itself, in one call for all windows. So it doesn't depend on how each app describes its windows, and a slow app can't delay it.
+2. **Not role `AXWindow`, minimised, or in native fullscreen: ignored.**
+3. **Owned by an app without a Dock icon: ignored.** Examples: Notification Centre, menu-bar utilities, other window managers' overlays.
+4. **Not subrole `AXStandardWindow`, or not resizable: floats.** Examples: dialogs, panels, fixed-size windows.
+5. **Everything else is tiled.** Rules (M3) can override any of this.
 
 ### 3.7 Stack, pop and move
 
@@ -306,6 +314,7 @@ This is a lighter version of OmniWM's pipeline (intake, world, effector, surface
   - Notifications: window created, destroyed, moved, resized, title changed, minimised or restored, focused window changed.
 - **`NSWorkspace`:** app launched, terminated, activated, hidden, unhidden; active Space changed; sleep and wake.
 - **`NSScreen`:** frames, visible frames, display links, display changes.
+- **Core Graphics window list** (`CGWindowListCopyWindowInfo`): every window's level, owner and bounds in one call, straight from the window server. It needs no permission; only titles would need Screen Recording, and exowm reads titles through Accessibility.
 - **Carbon `RegisterEventHotKey`:** global hotkeys.
 
 **Private APIs.** These are copied from OmniWM's `PrivateAPIs.swift` and SkyLight wrappers. Every call gets a safe fallback.
@@ -420,6 +429,7 @@ exowm uses one coordinate space everywhere: global, with the origin at the top-l
 | Activating an app raises all its windows | Single-window focus through a private API | M1 |
 | Apps recreate windows (Ghostty, browsers) | The new window inherits the slot within a grace period | M9 |
 | Dialogs, sheets, popovers, panels | Eligibility filter and rules | M1, M3 |
+| Apps describe their own windows oddly to Accessibility | Manage only windows on the window server's normal level | M1 |
 | Native fullscreen | Hands off; keep the slot | M9 |
 | Several native Spaces | Manage only the current Space | M4 |
 | Docking, lid and sleep/wake changes arrive in bursts | Wait for them to settle, then rescan and redo the layout | M8 |
@@ -499,7 +509,7 @@ Source: [OmniNull/OmniWM](https://github.com/OmniNull/OmniWM). Its [architecture
 | Milestone | Scope | Done when |
 |---|---|---|
 | M0 Skeleton | Repo, LICENSE, NOTICE, package, bundle-and-sign script, menu-bar item, Accessibility prompt, conflict check, window listing | exowm Dev launches and logs your windows |
-| M1 Strip | One workspace; windows join and leave; one window per column; focus ←/→; move column; width presets; minimal reveal; parking; hard-coded keys; echo filters; unpark on quit | You can work for an hour on the LG with it |
+| M1 Strip | One workspace; windows join and leave; window-level check; one window per column; focus ←/→; move column; width presets; minimal reveal; parking; hard-coded keys; echo filters; unpark on quit | You can work for an hour on the LG with it |
 | M2 Stacks | 1–3 windows per column; stack, pop, move; reorder; focus ↑/↓; heights by weight; refusing a fourth window | Stacking feels right |
 | M3 Config | TOML with live reload; keys, gaps, widths, rules; layout survives exowm restarts (same window IDs) | Saving the file changes behaviour instantly |
 | M4 Workspaces | 1–9 with switch, send, back-and-forth; parking hidden workspaces; following ⌘-Tab; drift repair; menu-bar indicator | Your ⌥1–9 workflow works |
@@ -562,3 +572,4 @@ None right now.
 - *0.2 (2026-09-28): defaults accepted for Q1–Q14; one display at a time (clamshell) replaces two-display support; Q15 added.*
 - *0.3 (2026-09-28): minimum window sizes moved to v2 (D11); Q15 dropped.*
 - *0.3.1 (2026-09-28): windows of apps without a Dock icon are ignored, not floated (found by the M0 window list).*
+- *0.3.2 (2026-09-28): only windows on the window server's normal level are managed; always-on-top, desktop and menu-bar windows are ignored (§3.6).*
