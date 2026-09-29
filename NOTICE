@@ -6,7 +6,14 @@ See LICENSE for the full text.
 
 Third-party code
 ----------------
-None yet.
+Sources/ExoMac/PrivateAPIs.swift
+  From:     OmniWM, https://github.com/OmniNull/OmniWM
+            commit d10c4a8d7afb98c289c260ccfed1a6e8fd10f743,
+            Sources/OmniWM/Core/PrivateAPIs.swift
+  Licence:  GPL-2.0-only, Copyright (C) 2026 BarutSRB
+  Modified: no. Its diagnostics calls go to
+            Sources/ExoMac/FallbackFiringRecorder.swift, an exowm stand-in
+            that logs them.
 
 Every file imported from another project gets an entry here with:
 - its path in exowm,
