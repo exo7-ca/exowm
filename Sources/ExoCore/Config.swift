@@ -4,11 +4,11 @@
 import Foundation
 import TOML
 
-/// What config.toml sets (DESIGN.md §6.8). Sections for later milestones (`[border]`) are accepted
-/// but not read yet.
+/// What config.toml sets (DESIGN.md §6.8).
 public struct Config: Equatable, Sendable {
     public var layout = LayoutSettings()
     public var animation = AnimationSettings()
+    public var border = BorderSettings()
     public var keyBindings: [KeyBinding: Command]
     public var rules: [WindowRule] = []
     /// How many workspaces the keys and menu offer, from 1.
@@ -45,6 +45,9 @@ public struct Config: Equatable, Sendable {
         }
         if let animation = file.animation {
             animation.apply(to: &config.animation, warnings: &warnings)
+        }
+        if let border = file.border {
+            border.apply(to: &config.border, warnings: &warnings)
         }
         return (config, warnings)
     }
@@ -122,6 +125,7 @@ private struct ConfigFile: Decodable {
     var rules: [RuleSection]?
     var workspaces: WorkspacesSection?
     var animation: AnimationSection?
+    var border: BorderSection?
     var unknownKeys: [String]
 
     init(from decoder: any Decoder) throws {
@@ -131,10 +135,12 @@ private struct ConfigFile: Decodable {
         rules = try container.value("rules")
         workspaces = try container.value("workspaces")
         animation = try container.value("animation")
+        border = try container.value("border")
         unknownKeys = container.unknownKeys(known: Self.known, prefix: "")
             + (layout?.unknownKeys ?? [])
             + (workspaces?.unknownKeys ?? [])
             + (animation?.unknownKeys ?? [])
+            + (border?.unknownKeys ?? [])
             + (rules ?? []).flatMap(\.unknownKeys)
     }
 }
@@ -289,6 +295,43 @@ private struct RuleSection: Decodable {
             }
         }
         return rule
+    }
+}
+
+private struct BorderSection: Decodable {
+    static let known: Set = ["enabled", "width", "color"]
+
+    var enabled: Bool?
+    var width: Double?
+    var color: String?
+    var unknownKeys: [String]
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: AnyKey.self)
+        enabled = try container.value("enabled")
+        width = try container.value("width")
+        color = try container.value("color")
+        unknownKeys = container.unknownKeys(known: Self.known, prefix: "border.")
+    }
+
+    func apply(to settings: inout BorderSettings, warnings: inout [String]) {
+        if let enabled {
+            settings.enabled = enabled
+        }
+        if let width {
+            if (1 ... 20).contains(width) {
+                settings.width = width
+            } else {
+                warnings.append("border.width must be between 1 and 20")
+            }
+        }
+        if let color {
+            if let parsed = RGBAColor(hex: color) {
+                settings.color = parsed
+            } else {
+                warnings.append("border.color must be \"#RRGGBB\" or \"#RRGGBBAA\"")
+            }
+        }
     }
 }
 

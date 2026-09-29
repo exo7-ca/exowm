@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** draft 0.8 · 2026-09-29 · living document · M0–M5 done
+> **Status:** draft 0.9 · 2026-09-29 · living document · M0–M6 done
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -150,7 +150,7 @@ These are checked after every state change in debug builds; a violation is a bug
 
 ### 3.7 Stack, pop and move
 
-- **Stack left/right:** the focused window moves to the bottom of the neighbouring column, even if it was already in a stack. This is refused if that column already has 3 windows: the focus border flashes (a beep until the border exists, in M6). The window's old column is removed if it becomes empty.
+- **Stack left/right:** the focused window moves to the bottom of the neighbouring column, even if it was already in a stack. This is refused if that column already has 3 windows: the focus border blinks (macOS beeps if no border is showing). The window's old column is removed if it becomes empty.
 - **Pop left/right:** only works when the focused window shares its column. It moves into a new column inserted on that side, with the old column's width.
 - **Move left/right:** niri's "consume or expel", which OmniWM does on ⌥⇧←/→. It pops if the window is in a stack and stacks if it's alone. Moving a stacked window into the neighbouring stack therefore takes two presses; the explicit stack keys do it in one.
 - **Move up/down:** swaps the window with its neighbour in the column.
@@ -333,7 +333,8 @@ This is a lighter version of OmniWM's pipeline (intake, world, effector, surface
   - OmniWM moves window positions this way instead of asking each app through Accessibility (`AXManager+FrameVisibility.swift` → `batchMoveWindows`).
   - The M5 spike found that exowm can't move other apps' windows this way: `SLSMoveWindow` returns error 1000, and transaction moves are silently ignored.
   - It didn't matter: Accessibility moves took 0.2–1.6 ms on average (Firefox 0.2–0.3, Claude 0.3, VS Code 0.5, Ghostty 1.6), at worst about 8 ms. That leaves time to spare in a 60 or 120 Hz frame.
-- **`SLSTransactionOrderWindow`:** keeps the focus border ordered right below its window.
+- **SkyLight window query** (`SLSWindowQueryWindows`, `SLSWindowIteratorGetResolvedCornerRadii`): how rounded the window server draws a window's corners, for the focus border (§6.7). It is looked up at run time; without it the border assumes 16 pt.
+- **`SLSTransactionOrderWindow`:** not needed. AppKit's public `NSWindow.order(_:relativeTo:)` accepts another app's window number, which keeps the focus border right below its window.
 
 ### 6.5 Writing frames and ignoring echoes
 
@@ -361,9 +362,12 @@ This is a lighter version of OmniWM's pipeline (intake, world, effector, surface
 ### 6.7 Overlays
 
 - **Focus border:** a transparent, click-through, non-activating panel that draws a ring around the focused window.
-  - It is ordered right below that window through SkyLight, so it never covers content (OmniWM's approach).
-  - It follows the animated frame on every tick.
-  - 5 pt, #0091FF (today's OmniWM values).
+  - It sits at the normal window level, ordered right below that window (`NSWindow.order(_:relativeTo:)`), so the ring shows in the gap around the window and never covers it. It is tucked back below the window whenever focus changes, in case the window was raised.
+  - It follows the animated frame on every tick, and hugs the frame the window really ended up with, which may differ from the target (terminals round to their cell grid).
+  - Its corners match the window's: the window server's corner radius (16 pt for ordinary windows on macOS 26), plus the ring's width.
+  - It shows only while a tiled window of the shown workspace has focus. It hides for floating and unmanaged windows, for apps with no focused window (clicking the desktop), while a window is dragged until it is back in place, after a Space change until focus is known again, and while exowm is paused.
+  - A refused command (stacking into a full column) makes it blink twice; macOS beeps when no ring is showing.
+  - 5 pt, #0091FF (today's OmniWM values), set in `[border]`.
 - **Tab bars:** one clickable panel per tabbed column, in the space reserved at the column's top.
 - **Menu-bar item:** shows the current workspace. Its menu has Open config, Reload, Rescue windows, Dump state and Quit.
 - exowm never manages its own windows.
@@ -439,6 +443,7 @@ exowm uses one coordinate space everywhere: global, with the origin at the top-l
 | Apps move themselves back on-screen | Re-park on drift | M4 |
 | Slow or hung apps block Accessibility calls | Per-app queues, timeouts, latest-wins mailbox | M1 (queues), M5 (mailbox) |
 | SkyLight won't move other apps' windows | Animate with Accessibility: position-only writes every frame, sizes once per change | M5 |
+| Window corner radii differ between windows on macOS 26 | Ask the window server for each window's radius; fall back to 16 pt | M6 |
 | Apps round or refuse sizes | Accept small differences; learn minimum widths and widen the column; other refusals are left alone (v2) | M1 |
 | exowm's own moves and focus changes come back as events | Frame and focus echo filters | M1 |
 | Activating an app raises all its windows | Single-window focus through a private API | M1 |
@@ -469,7 +474,7 @@ Source: [OmniNull/OmniWM](https://github.com/OmniNull/OmniWM). Its [architecture
 | `Core/PrivateAPIs.swift` | Window IDs, single-window focus | Imported unchanged in M1; a small stand-in logs its diagnostics calls, and exowm links the private SkyLight framework |
 | `Core/SkyLight/` (subset) | Window list, Spaces, window ordering (batch moves are refused to exowm, §6.4) | Drop the tracing hooks; keep the fallbacks |
 | `Core/Ax/` | Reference for per-app threads and frame verification | Re-implement, much smaller |
-| `Core/Border/`, `Core/Surface/TabRail*` | Reference for the focus border and tab bar | Re-implement or copy pieces |
+| `Core/Border/`, `Core/Surface/TabRail*` | Reference for the focus border and tab bar | Focus border re-implemented in M6, much smaller (no private layer properties or level queries); tab bar in M7 |
 | `Scripts/omniwm-dev.sh` | Building, signing and installing the dev app | Rename, simplify |
 
 **Import process**
@@ -529,7 +534,7 @@ Source: [OmniNull/OmniWM](https://github.com/OmniNull/OmniWM). Its [architecture
 | ✅ M3 Config | TOML with live reload; keys, gaps, widths, rules; layout survives exowm restarts (same window IDs) | Saving the file changes behaviour instantly |
 | ✅ M4 Workspaces | 1–9 with switch, send, back-and-forth; parking hidden workspaces; following ⌘-Tab; drift repair; menu-bar indicator | Your ⌥1–9 workflow works |
 | ✅ M5 Animation | Spike SkyLight vs Accessibility moves; display link; springs; mailboxes | Scrolling looks smooth on both screens |
-| M6 Focus border | Border panel that follows the animation | The border tracks the focused window mid-animation |
+| ✅ M6 Focus border | Border panel that follows the animation | The border tracks the focused window mid-animation |
 | M7 Tabbed columns | Tabbed mode, tab bar overlay, click to switch | ⌥T flips a stack to tabs and back |
 | M8 Dock and undock | Display swap, re-layout, display-link switch, ignoring a briefly connected second display | Undocking and re-docking never break the layout |
 | M9 Hardening → v1.0 | Recreated windows, native fullscreen, sleep/wake, layout restored after apps restart | Daily driver |
@@ -594,3 +599,4 @@ None right now.
 - *0.6 (2026-09-29): M3 done. config.toml with live reload (layout, keys, rules), how problems are handled, starter file, saved layout; `reveal = "center"`; the window list shows bundle IDs.*
 - *0.7 (2026-09-29): M4 done. Floating windows park with their workspace; sent windows keep their width; minimized and hidden windows return to their own workspace; following focus settles for a second after a switch; "previous workspace" has no default key; state.json version 2.*
 - *0.8 (2026-09-29): M5 done. SkyLight refuses to move other apps' windows (the spike), so windows animate through Accessibility: springs on strip positions, position-only writes every display frame, sizes once per change. `[animation]` settings; per-app queues described as built (§6.3).*
+- *0.9 (2026-09-29): M6 done. The focus border is a panel ordered right below the focused window with AppKit (SkyLight ordering not needed), with the window server's corner radius; it follows animations, hides when focus leaves the tiled windows, and blinks when a stack is refused. `[border]` settings. Floating windows get no ring.*

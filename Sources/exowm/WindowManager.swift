@@ -55,6 +55,9 @@ final class WindowManager {
     /// Windows gliding to their new places, stepped on every refresh of the display (DESIGN.md §6.6).
     private let motion = WindowMotion()
     private lazy var clock = DisplayClock { [weak self] time in self?.tick(time) }
+    /// The ring around the focused window (DESIGN.md §6.7).
+    private let border = FocusBorder()
+    private var isBorderUpdateScheduled = false
 
     private var workspaces = Workspaces()
     /// The workspace on screen.
@@ -74,8 +77,10 @@ final class WindowManager {
     /// Where each window of the shown workspace is headed on the strip, before parking: its next
     /// animation starts from there.
     private var strip: [WindowID: CGRect] = [:]
-    /// The origin each moving window was last sent to.
+    /// The origin each moving window was last sent to, from the start of its glide.
     private var rendered: [WindowID: CGPoint] = [:]
+    /// How rounded each window's corners are, for the border.
+    private var cornerRadii: [WindowID: Double] = [:]
     /// Widths windows refused to go below; their columns are made at least this wide (DESIGN.md D11).
     private var minimumWidths: [WindowID: Double] = [:]
     private var appNames: [WindowID: String] = [:]
@@ -117,6 +122,7 @@ final class WindowManager {
         let rulesChanged = config.rules != rules
         settings = config.layout
         motion.settings = config.animation
+        border.settings = config.border
         rules = config.rules
         keyBindings = config.keyBindings
         workspaceCount = config.workspaceCount
@@ -246,6 +252,7 @@ final class WindowManager {
         stateStore.saveNow(savedState)
         isManaging = false
         hotkeys.unregisterAll()
+        border.hide()
         finishAnimations()
         unparkAll()
         resetFrames()
@@ -280,6 +287,7 @@ final class WindowManager {
         settled = [:]
         strip = [:]
         rendered = [:]
+        cornerRadii = [:]
         minimumWidths = [:]
         lastWrite = [:]
         driftChecks = []
@@ -353,12 +361,12 @@ final class WindowManager {
         }
     }
 
-    /// The moved window keeps focus, so only the layout changes. A full column says no with a beep,
-    /// until the focus border can flash instead (M6).
+    /// The moved window keeps focus, so only the layout changes. A full column says no: the border
+    /// blinks, or macOS beeps if there's no border.
     private func finishMove(_ result: MoveResult) {
         switch result {
         case .moved: relayout()
-        case .refused: NSSound.beep()
+        case .refused: if !border.flash() { NSSound.beep() }
         case .unchanged: break
         }
     }
@@ -463,6 +471,7 @@ final class WindowManager {
                 guard targets[window] != target || retarget,
                       let element = accessibility.element(for: window) else { continue }
                 targets[window] = target
+                settled[window] = nil
                 lastWrite[window] = .now
                 if animate, shown, let previous {
                     glide(window, element: element, from: previous, to: frame, at: now, in: area)
@@ -474,6 +483,7 @@ final class WindowManager {
             }
         }
         if motion.isMoving { clock.start() }
+        setNeedsBorderUpdate()
         status = .managing(windows: workspaces.tiledWindows.count + workspaces.floating.count)
         updateSummary()
         stateStore.save(savedState)
@@ -488,12 +498,13 @@ final class WindowManager {
         if previous.size != frame.size {
             // Kept above the bottom of the screen: apps like Firefox shrink a window that would run off it.
             origin.y = max(min(origin.y, area.maxY - frame.height), area.minY)
-            let resized = Layout.placement(CGRect(origin: origin, size: frame.size), area: area).frame
-            writer.write(
-                CGRect(x: resized.minX.rounded(), y: resized.minY.rounded(), width: resized.width, height: resized.height),
-                to: window, element: element
-            )
         }
+        let start = Layout.placement(CGRect(origin: origin, size: frame.size), area: area).frame
+        let startOrigin = CGPoint(x: start.minX.rounded(), y: start.minY.rounded())
+        if previous.size != frame.size {
+            writer.write(CGRect(origin: startOrigin, size: frame.size), to: window, element: element)
+        }
+        rendered[window] = startOrigin
         motion.move(window, from: origin, to: frame.origin, at: time)
     }
 
@@ -504,9 +515,11 @@ final class WindowManager {
             clock.stop()
             return
         }
+        var focusedMoved = false
         for step in motion.step(to: time) {
             guard let target = targets[step.window], let element = accessibility.element(for: step.window) else { continue }
             lastWrite[step.window] = .now
+            if step.window == lastFocused { focusedMoved = true }
             if step.arrived {
                 rendered[step.window] = nil
                 writer.write(target.frame, to: step.window, element: element)
@@ -518,7 +531,51 @@ final class WindowManager {
                 }
             }
         }
+        // The border keeps up with the window, frame by frame (DESIGN.md §6.7).
+        if focusedMoved { updateBorder(reorder: false) }
         if !motion.isMoving { clock.stop() }
+    }
+
+    // MARK: Border
+
+    /// Updates the border once the current burst of changes is over.
+    private func setNeedsBorderUpdate() {
+        guard !isBorderUpdateScheduled else { return }
+        isBorderUpdateScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.isBorderUpdateScheduled = false
+                self.updateBorder()
+            }
+        }
+    }
+
+    /// Rings the focused window if it's tiled on the shown workspace and on screen, and hides the
+    /// ring otherwise. `reorder` also tucks the ring back right below the window.
+    private func updateBorder(reorder: Bool = true) {
+        guard isManaging, let window = lastFocused, workspace.contains(window), let target = targets[window],
+              !target.isParked || motion.isMoving(window) else {
+            border.hide()
+            return
+        }
+        border.show(around: displayedFrame(of: window, target: target), of: window.number, cornerRadius: cornerRadius(of: window), reorder: reorder)
+    }
+
+    /// Where `window` is on screen, as far as exowm knows: where its glide has got to, where it
+    /// settled, or where it was sent.
+    private func displayedFrame(of window: WindowID, target: Placement) -> CGRect {
+        if let origin = rendered[window] {
+            return CGRect(origin: origin, size: target.frame.size)
+        }
+        return settled[window] ?? target.frame
+    }
+
+    private func cornerRadius(of window: WindowID) -> Double {
+        if let radius = cornerRadii[window] { return radius }
+        let radius = WindowServer.cornerRadius(of: window.number) ?? 16
+        cornerRadii[window] = radius
+        return radius
     }
 
     private var savedState: SavedState {
@@ -540,6 +597,7 @@ final class WindowManager {
             }
         }
         if learnedWidth { relayout() }
+        if outcomes.contains(where: { $0.window == lastFocused }) { setNeedsBorderUpdate() }
     }
 
     /// A window that stays wider than asked has a minimum width: remember it, so its column makes room.
@@ -577,7 +635,14 @@ final class WindowManager {
             reconcile(pid, windows)
         case let .appActivated(pid):
             accessibility.focusedWindow(of: pid) { [weak self] window in
-                if let window { self?.focusChanged(to: window) }
+                guard let self else { return }
+                if let window {
+                    self.focusChanged(to: window)
+                } else if !self.isFocusing(pid) {
+                    // An app with no window in focus, like Finder showing just the desktop.
+                    self.lastFocused = nil
+                    self.setNeedsBorderUpdate()
+                }
             }
         case let .appTerminated(pid):
             removeWindows(of: pid)
@@ -588,7 +653,9 @@ final class WindowManager {
         case .appLaunched:
             break
         case .spaceChanged, .woke:
+            border.hide()
             accessibility.scanEveryApp()
+            showBorderForFrontmostWindow()
         case .screensChanged:
             area = ScreenGeometry.workingArea()
             targets = targets.filter { workspaces.isFloating($0.key) }
@@ -650,6 +717,7 @@ final class WindowManager {
         settled[window] = nil
         strip[window] = nil
         rendered[window] = nil
+        cornerRadii[window] = nil
         minimumWidths[window] = nil
         appNames[window] = nil
         lastWrite[window] = nil
@@ -695,12 +763,31 @@ final class WindowManager {
         focusIntent = (window, .now + .milliseconds(600))
         WindowFocus.focus(window, element: element, current: lastFocused, queues: queues)
         lastFocused = window
+        setNeedsBorderUpdate()
+    }
+
+    /// Whether exowm itself is focusing a window of this app right now.
+    private func isFocusing(_ pid: pid_t) -> Bool {
+        guard let intent = focusIntent else { return false }
+        return intent.window.pid == pid && ContinuousClock.now < intent.deadline
+    }
+
+    /// After a Space change or wake, the ring comes back if a tiled window of the shown workspace
+    /// has focus.
+    private func showBorderForFrontmostWindow() {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
+        accessibility.focusedWindow(of: pid) { [weak self] window in
+            guard let self, let window, self.workspace.contains(window) else { return }
+            self.lastFocused = window
+            self.setNeedsBorderUpdate()
+        }
     }
 
     /// Follows focus that exowm didn't cause: a click, ⌘-Tab, an app raising a window. Focus landing on
     /// a hidden workspace's window shows that workspace (DESIGN.md §3.5).
     private func focusChanged(to window: WindowID) {
         lastFocused = window
+        defer { setNeedsBorderUpdate() }
         if let intent = focusIntent {
             if intent.window == window {
                 focusIntent = nil
@@ -745,6 +832,8 @@ final class WindowManager {
     private func windowMoved(_ window: WindowID) {
         guard targets[window] != nil else { return }
         if let last = lastWrite[window], last.duration(to: .now) < Self.echoWindow { return }
+        // The ring would stay behind while the window is dragged; it's back once the window is.
+        if window == lastFocused { border.hide() }
         guard driftChecks.insert(window).inserted else { return }
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(150))
@@ -759,10 +848,12 @@ final class WindowManager {
             guard let self else { return }
             guard self.isManaging, let frame, let target = self.targets[window], !self.motion.isMoving(window) else {
                 self.driftChecks.remove(window)
+                self.setNeedsBorderUpdate()
                 return
             }
             if frame.isClose(to: self.settled[window] ?? target.frame) {
                 self.driftChecks.remove(window)
+                self.setNeedsBorderUpdate()
                 return
             }
             if NSEvent.pressedMouseButtons != 0 {

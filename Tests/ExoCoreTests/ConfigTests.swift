@@ -27,6 +27,7 @@ struct ConfigTests {
         #expect(warnings.isEmpty)
         #expect(config.layout == LayoutSettings())
         #expect(config.animation == AnimationSettings())
+        #expect(config.border == BorderSettings())
         #expect(config.keyBindings == Config().keyBindings)
         #expect(config.rules.map(\.bundleID) == ["com.mitchellh.ghostty", "com.apple.finder"])
     }
@@ -101,8 +102,6 @@ struct ConfigTests {
         let (_, warnings) = try parse("""
         [layout]
         tab_bar_height = 24
-        [border]
-        width = 5
         """)
         #expect(warnings.isEmpty)
     }
@@ -130,6 +129,34 @@ struct ConfigTests {
             "unknown setting \"animation.speed\"",
             "animation.stiffness must be between 50 and 5000",
             "animation.damping_ratio must be between 0.1 and 2",
+        ])
+    }
+
+    @Test func borderSettingsAreRead() throws {
+        let (config, warnings) = try parse("""
+        [border]
+        enabled = false
+        width = 3
+        color = "#FF880080"
+        """)
+        #expect(warnings.isEmpty)
+        #expect(config.border == BorderSettings(
+            enabled: false, width: 3, color: RGBAColor(red: 1, green: 0x88 / 255, blue: 0, alpha: 0x80 / 255)
+        ))
+    }
+
+    @Test func badBorderSettingsAreSkippedWithAWarning() throws {
+        let (config, warnings) = try parse("""
+        [border]
+        width = 40
+        color = "blue"
+        glow = true
+        """)
+        #expect(config.border == BorderSettings())
+        #expect(warnings == [
+            "unknown setting \"border.glow\"",
+            "border.width must be between 1 and 20",
+            "border.color must be \"#RRGGBB\" or \"#RRGGBBAA\"",
         ])
     }
 

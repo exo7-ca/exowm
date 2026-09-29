@@ -31,6 +31,11 @@ extension Config {
         # stiffness = 800                           # higher is faster
         # damping_ratio = 1.0                       # 1 stops without overshooting; lower bounces
 
+        [border]
+        # enabled = true                            # a ring around the focused window
+        # width = 5                                 # drawn in the gap around the window
+        # color = "#0091FF"                         # "#RRGGBB", or "#RRGGBBAA" with opacity
+
         [workspaces]
         # count = 9                                 # how many of workspaces 1-9 the keys and menu offer
 
