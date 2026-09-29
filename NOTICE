@@ -1,0 +1,17 @@
+exowm
+Copyright (C) 2026 JF Boily
+
+exowm is licensed under the GNU General Public License, version 2 only.
+See LICENSE for the full text.
+
+Third-party code
+----------------
+None yet.
+
+Every file imported from another project gets an entry here with:
+- its path in exowm,
+- where it came from (repository and commit),
+- its licence,
+- whether exowm modified it.
+
+See DESIGN.md §8 for the import process.

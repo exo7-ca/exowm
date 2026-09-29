@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 JF Boily
+
+import ExoCore
+import Testing
+
+@Suite("Eligibility")
+struct EligibilityTests {
+    @Test func standardResizableWindowOfRegularAppIsTiled() {
+        #expect(Eligibility.classify(makeWindow()) == .tile)
+    }
+
+    @Test func dialogFloats() {
+        #expect(Eligibility.classify(makeWindow(subrole: "AXDialog")) == .float(.notStandard))
+    }
+
+    @Test func fixedSizeWindowFloats() {
+        #expect(Eligibility.classify(makeWindow(isResizable: false)) == .float(.notResizable))
+    }
+
+    @Test func backgroundAppWindowIsIgnored() {
+        #expect(Eligibility.classify(makeWindow(appIsRegular: false)) == .ignore(.backgroundApp))
+    }
+
+    @Test func minimizedWindowIsIgnored() {
+        #expect(Eligibility.classify(makeWindow(isMinimized: true)) == .ignore(.minimized))
+    }
+
+    @Test func fullscreenWindowIsIgnored() {
+        #expect(Eligibility.classify(makeWindow(isFullscreen: true)) == .ignore(.fullscreen))
+    }
+
+    @Test func nonWindowElementIsIgnored() {
+        #expect(Eligibility.classify(makeWindow(role: "AXSheet")) == .ignore(.notAWindow))
+    }
+
+    @Test func minimizedDialogIsIgnoredRatherThanFloated() {
+        #expect(Eligibility.classify(makeWindow(subrole: "AXDialog", isMinimized: true)) == .ignore(.minimized))
+    }
+}
