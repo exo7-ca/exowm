@@ -596,10 +596,11 @@ final class WindowManager {
     }
 
     /// Rings the focused window if it's tiled on the shown workspace and on screen, and hides the
-    /// ring otherwise. `reorder` also tucks the ring back right below the window.
+    /// ring otherwise, and while presenting: a window shown alone needs no marking (DESIGN.md §3.12).
+    /// `reorder` also tucks the ring back right below the window.
     private func updateBorder(reorder: Bool = true) {
-        guard isManaging, let window = lastFocused, workspace.contains(window), let target = targets[window],
-              !target.isParked || motion.isMoving(window) else {
+        guard isManaging, workspace.presented == nil, let window = lastFocused, workspace.contains(window),
+              let target = targets[window], !target.isParked || motion.isMoving(window) else {
             border.hide()
             return
         }

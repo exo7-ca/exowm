@@ -212,6 +212,7 @@ Added on 2026-09-30 from dog-fooding. Both are moments, not layout: the window n
   - ⌥V again, and everything glides back: the window returns to its column, stack included.
   - Any other key ends it first, then does its job: ⌥→ ends it and focuses the next column. Switching workspaces keeps it for when you come back.
   - Focus landing on another tiled window of the workspace ends it, and so does ⌘-Tab to a floating window it hid, or a new window. Focus moving to a floating window that shows, like that dialog, doesn't.
+  - The focus border hides while presenting: a window shown alone needs no marking.
   - With a floating window focused, ⌥V beeps.
   - Hidden windows leave their 1-pt slivers at the screen edges (§7).
 
@@ -386,7 +387,7 @@ This is a lighter version of OmniWM's pipeline (intake, world, effector, surface
   - It sits at the normal window level, ordered right below that window (`NSWindow.order(_:relativeTo:)`), so the ring shows in the gap around the window and never covers it. It is tucked back below the window whenever focus changes, in case the window was raised.
   - It follows the animated frame on every tick, and hugs the frame the window really ended up with, which may differ from the target (terminals round to their cell grid).
   - Its corners match the window's: the window server's corner radius (16 pt for ordinary windows on macOS 26), plus the ring's width.
-  - It shows only while a tiled window of the shown workspace has focus. It hides for floating and unmanaged windows, for apps with no focused window (clicking the desktop), while a window is dragged until it is back in place, after a Space change until focus is known again, and while exowm is paused.
+  - It shows only while a tiled window of the shown workspace has focus. It hides in presentation mode (§3.12), for floating and unmanaged windows, for apps with no focused window (clicking the desktop), while a window is dragged until it is back in place, after a Space change until focus is known again, and while exowm is paused.
   - A refused command (stacking into a full column) makes it blink twice; macOS beeps when no ring is showing.
   - 5 pt, #0091FF (today's OmniWM values), set in `[border]`.
 - **Tab bars (v2):** one clickable panel per tabbed column, in the space reserved at the column's top.
