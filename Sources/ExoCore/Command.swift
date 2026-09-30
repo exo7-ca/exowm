@@ -25,12 +25,20 @@ public enum Command: Hashable, Sendable {
     case workspaceBackAndForth
     case nextWorkspace
     case previousWorkspace
+    /// Focus the next display, left to right then top to bottom (DESIGN.md §3.11).
+    case focusNextDisplay
+    /// Send the focused window to the workspace on the next display; focus follows it.
+    case sendToNextDisplay
+    /// Move the focused workspace to the next display, which gets this display's workspace in return.
+    case moveWorkspaceToNextDisplay
 
-    /// Whether a presentation keeps running through this command: only its own toggle and switching
-    /// workspaces do. Any other command ends it first, then does its job (DESIGN.md §3.12).
+    /// Whether a presentation keeps running through this command: only its own toggle, switching
+    /// workspaces and focusing another display do. Any other command ends it first, then does its job
+    /// (DESIGN.md §3.12).
     public var keepsPresentation: Bool {
         switch self {
-        case .togglePresentation, .switchWorkspace, .workspaceBackAndForth, .nextWorkspace, .previousWorkspace: true
+        case .togglePresentation, .switchWorkspace, .workspaceBackAndForth, .nextWorkspace, .previousWorkspace,
+             .focusNextDisplay, .moveWorkspaceToNextDisplay: true
         default: false
         }
     }
@@ -57,6 +65,9 @@ public enum CommandCatalog {
             Entry(name: "workspace.back-and-forth", command: .workspaceBackAndForth, defaultKey: "ctrl+opt+tab", summary: "the workspace shown before this one"),
             Entry(name: "workspace.next", command: .nextWorkspace, defaultKey: "opt+cmd+right", summary: "the next workspace"),
             Entry(name: "workspace.previous", command: .previousWorkspace, defaultKey: nil, summary: "the previous workspace"),
+            Entry(name: "display.next", command: .focusNextDisplay, defaultKey: "opt+d", summary: "focus the next display"),
+            Entry(name: "display.move-workspace", command: .moveWorkspaceToNextDisplay, defaultKey: "opt+shift+d", summary: "move the workspace to the next display, swapping with its workspace"),
+            Entry(name: "send.display.next", command: .sendToNextDisplay, defaultKey: nil, summary: "send the window to the next display, and follow it"),
         ]
 
     private static let layoutEntries: [Entry] = [

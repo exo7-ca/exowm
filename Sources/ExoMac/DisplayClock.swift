@@ -4,8 +4,9 @@
 import AppKit
 import QuartzCore
 
-/// Ticks once per refresh of the main display while started, with the time the coming frame will be
+/// Ticks once per refresh of the fastest display while started, with the time the coming frame will be
 /// shown, so animations sample their springs for the moment the eye sees them (DESIGN.md §6.6).
+/// Windows on a slower display just get steps it doesn't show.
 @MainActor
 public final class DisplayClock {
     /// The display link holds on to its target; this keeps it from holding the clock. It runs on the
@@ -36,7 +37,7 @@ public final class DisplayClock {
     }
 
     public func start() {
-        if link == nil, let screen = NSScreen.screens.first {
+        if link == nil, let screen = NSScreen.screens.max(by: { $0.maximumFramesPerSecond < $1.maximumFramesPerSecond }) {
             let link = screen.displayLink(target: target, selector: #selector(Target.step(_:)))
             // As fast as the display goes: 120 Hz on ProMotion, instead of a default that may be 60.
             let rate = Float(screen.maximumFramesPerSecond)
@@ -52,7 +53,7 @@ public final class DisplayClock {
         link?.isPaused = true
     }
 
-    /// Follows the displays: the next `start()` ticks with whichever is now the main one.
+    /// Follows the displays: the next `start()` ticks with whichever is now the fastest.
     public func reset() {
         link?.invalidate()
         link = nil

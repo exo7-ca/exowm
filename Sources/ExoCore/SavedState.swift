@@ -6,7 +6,8 @@ import Foundation
 /// What exowm keeps in state.json across its own restarts (DESIGN.md §6.8). Window IDs only name the
 /// same windows while their apps keep running; restoring after an app restarts comes in M9.
 public struct SavedState: Equatable, Codable, Sendable {
-    public static let currentVersion = 2
+    /// 3 added what each display shows; version 2 files read the same way.
+    public static let currentVersion = 3
 
     public var version = SavedState.currentVersion
     public var workspaces: Workspaces
@@ -20,7 +21,8 @@ public struct SavedState: Equatable, Codable, Sendable {
     /// Reads the current format, or M3's single-workspace one as workspace 1. `nil` for anything else.
     public static func decode(_ data: Data) -> SavedState? {
         let decoder = JSONDecoder()
-        if let state = try? decoder.decode(SavedState.self, from: data), state.version == currentVersion {
+        if var state = try? decoder.decode(SavedState.self, from: data), (2 ... currentVersion).contains(state.version) {
+            state.version = currentVersion
             return state
         }
         guard let old = try? decoder.decode(Version1.self, from: data), old.version == 1 else { return nil }

@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** draft 0.10 · 2026-09-30 · living document · M0–M7 done
+> **Status:** draft 0.11 · 2026-09-30 · living document · M0–M8 done
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -17,7 +17,7 @@ It is built for one person and one setup first (§9), and may be open-sourced la
 
 - A scrolling strip with columns of 1–3 windows: stack, pop, reorder.
 - Virtual workspaces 1–9 with instant switching and send-to-workspace.
-- One display at a time: the LG 4K when docked (lid closed), the built-in screen when mobile. Docking and undocking re-lay out everything.
+- Several displays at once, in any arrangement and with nothing to configure. Docking and undocking keep the workspace you're on in front of you.
 - Spring animations for scrolling, moves, stack and pop.
 - A focus border.
 - A TOML config file that applies on save: keys, gaps, widths, rules.
@@ -28,7 +28,6 @@ It is built for one person and one setup first (§9), and may be open-sourced la
 
 - Trackpad gestures. They are the first milestone after v1.
 - Tabbed columns (§3.9): moved to v2 on 2026-09-29.
-- Two displays at once. The laptop is always closed when docked.
 - Configured minimum sizes, and minimum heights. Minimum widths are learned automatically (D11); a window that refuses a height keeps its own, even if it overlaps a neighbour (v2).
 - Any layout other than the strip (no BSP, no grid).
 - Managing native macOS Spaces, or anything that needs SIP disabled.
@@ -47,7 +46,7 @@ It is built for one person and one setup first (§9), and may be open-sourced la
 | D6 | v1 extras | Animations, focus border | Chosen 2026-09-28; tabbed columns moved to v2 on 2026-09-29; trackpad scrolling comes after v1 |
 | D7 | Column size | 1–3 windows | The core idea |
 | D8 | Reuse | Own model, layout and Accessibility layer; copy standalone files from OmniWM | OmniWM's engine is tied into its event pipeline and too big to extract |
-| D9 | Displays | One at a time; exowm manages the main display | The laptop is always in clamshell mode when docked |
+| D9 | Displays | Several at once, in any arrangement; workspaces belong to no display (§3.11) | Changed on 2026-09-30: the laptop is now also used open, below an external monitor. Was: one at a time, clamshell when docked |
 | D10 | Details | Defaults accepted for Q1–Q14 (2026-09-28) | See §13 |
 | D11 | Minimum window sizes | v1 learns minimum widths automatically: a column is never narrower than its windows. Configured sizes and minimum heights are v2 | Apps that refused a narrow preset overlapped their neighbours in M1 testing (2026-09-28) |
 
@@ -179,25 +178,30 @@ Moved to v2 on 2026-09-29, to finish the rest of v1 first. The design stays here
 
 ### 3.10 Workspaces
 
-- There are nine workspaces, "1"–"9", all on the one display, with optional labels (today's ❤️ on 6 and 🚀 on 7). `[workspaces] count` limits how many of them the keys and menu offer.
-- **Switch** (⌥1–9): the current workspace's windows park and the target's windows unpark. Switching is instant in v1; an animated slide may come later.
-- **Send** (⌥⇧1–9): the focused window leaves its column and becomes a new column right of the target workspace's selection, as wide as its old column and parked because that workspace is hidden. Focus stays on the current workspace. A focused floating window moves the same way.
+- There are nine workspaces, "1"–"9", shared by every display (§3.11), with optional labels (today's ❤️ on 6 and 🚀 on 7). `[workspaces] count` limits how many of them the keys and menu offer.
+- **Switch** (⌥1–9): the target workspace replaces the one on the focused display, whose windows park; or, if it's already on another display, focus goes there (§3.11). Switching is instant in v1; an animated slide may come later.
+- **Send** (⌥⇧1–9): the focused window leaves its column and becomes a new column right of the target workspace's selection, as wide as its old column, and parked if that workspace is hidden. Focus stays on the current workspace. A focused floating window moves the same way.
 - ⌃⌥Tab goes back and forth between the last two workspaces; ⌥⌘→ goes to the next one. "Previous workspace" has no key by default, which keeps ⌥⌘← for browsers' "previous tab".
 - **Floating windows** belong to the workspace they appeared on. They park with it and come back exactly where they were.
 - **Following focus:** focus landing on a hidden workspace's window (a click, ⌘-Tab, the Dock) shows that workspace. For a second after exowm switches, focus reports from windows that just parked are ignored, so it can't bounce back.
 - A window that leaves because it was minimized or its app was hidden comes back to its own workspace. A rule can start an app on a given workspace (`workspace = 6`).
-- A menu-bar item shows the current workspace (its label, or its number), with a submenu listing every workspace and its windows.
-- All workspaces live on the display's single native Space. Windows on other native Spaces are ignored until their Space becomes current.
+- A menu-bar item shows the focused display's workspace (its label, or its number), with a submenu listing every workspace and its windows.
+- exowm manages each display's current native Space. Windows on other native Spaces are ignored until their Space becomes current.
 
-### 3.11 Docking and undocking
+### 3.11 Displays
 
-- exowm manages one display: the main display (the one with the menu bar). Docked, that's the LG with the lid closed; mobile, it's the built-in screen.
-- Docking, undocking, closing the lid, and sleep and wake all produce bursts of display changes. exowm waits until they settle (about a second without changes), then re-lays out every workspace for the new screen:
-  - Widths are proportions, so columns scale with the screen, and stacks share out whatever height it has.
-  - Every workspace scrolls so its selected column is visible.
-  - The animation clock moves to the new screen: 60 Hz on the LG, 120 Hz on the built-in screen.
-- If a second display is connected for a moment (for example, plugging in the LG before closing the lid), exowm keeps managing only the main display and leaves windows elsewhere alone. When they land back on the managed display, exowm takes them back into the layout.
+Changed on 2026-09-30 (D9): several displays at once, in any arrangement, like the laptop open below an external monitor, or the LG alone with the lid closed. There is nothing to configure.
 
+- **Workspaces belong to no display.** Each display shows one of the nine. The display holding the focused window is the *focused display*: keys act on its workspace, and new windows join it.
+- **⌥1–9:** a hidden workspace appears on the focused display. A workspace already on another display is where focus goes; nothing moves.
+- **⌥D** focuses the next display, left to right then top to bottom, on its workspace's selected window. **⌥⇧D** moves the workspace you're on to the next display: the two displays swap workspaces, nothing hides, and focus goes along. Moving onto a display showing an empty workspace leaves this display the next workspace that has windows (after the one moved, wrapping), rather than an empty one. Windows jump rather than glide, which would cross both displays. Sending just the focused window to the next display (focus follows) is a command without a default key. (⌥\` was the first idea, but AltTab's "windows of this app" switcher takes it.)
+- **Arrows stay on their display:** ⌥← and ⌥→ wrap within its strip and never jump to another screen.
+- **A display connects:** it takes back the workspace it showed when it was last connected, even from another display, which then gets back what it showed before. So unplugging and plugging back in returns the desk to how it was. A display seen for the first time shows the first empty workspace.
+- **A display disconnects:** a display change never hides the workspace you're working on. If the focused display goes, its workspace moves to the main display (the one with the menu bar), and the workspace that was there hides. Otherwise the gone display's workspace just hides. Either way the display remembers it for next time.
+- **Docking** needs no special case. Plug the LG in with the lid open, and it shows an empty workspace (or its last one); close the lid, and the workspace you were using moves onto the LG. Undocking works the same way.
+- **Bursts:** docking, the lid, and sleep and wake all produce bursts of display changes. exowm waits until they settle (about a second without changes), then lays out every visible workspace for its display. Widths are proportions, so columns scale with the screen.
+- **Parking never lands on another display** (§5): hidden workspaces park on the main display, at an edge no other display touches, and a column that would spill onto a neighbouring display is parked instead of shown in part.
+- The menu-bar item shows the focused display's workspace; the Workspaces submenu marks the ones on screen.
 
 ### 3.12 Centring and presentation
 
@@ -243,6 +247,9 @@ The defaults copy today's OmniWM bindings (muscle memory), plus ChainYourMac-sty
 | Balance sizes | ⌥⇧B | |
 | Centre column | ⌥C | Again to scroll back (§3.12); ChainYourMac uses ⌥C too |
 | Present window | ⌥V | Alone in the middle; again to put everything back (§3.12) |
+| Focus next display | ⌥D | On its workspace's selected window (§3.11) |
+| Move workspace to next display | ⌥⇧D | The two displays swap workspaces; focus goes along |
+| Send window to next display | — | Focus follows it |
 | Toggle tabbed | ⌥T | v2 |
 | Toggle floating | — | |
 | Raise floating windows | ⌥⇧R | |
@@ -271,8 +278,9 @@ Hotkeys use Carbon `RegisterEventHotKey`, like OmniWM. It needs no extra permiss
    - In a tabbed column (v2), the active window gets *A*.height − 2*g* − `tab_bar_height` and starts below the tab bar.
 5. **Parking.** A window whose frame misses *A* entirely gets a parked frame instead.
    - The parked frame keeps the same y, with x = *A*.minX − width + 1 (left edge) or x = *A*.maxX − 1 (right edge).
-   - It goes on the side where its column lies relative to the viewport. OmniWM's `SideHiding` computes this.
-   - Hidden workspaces park the same way, and so will background tabs (v2).
+   - It goes on the side where its column lies relative to the viewport, unless the parked window would then overlap another display: it takes the opposite edge (OmniWM's `SideHiding` does the same), and the bottom-right corner if both overlap.
+   - With another display on one side, a column that would spill onto it is parked rather than shown in part: macOS doesn't clip windows to a display.
+   - Hidden workspaces park the same way, on the main display, and so will background tabs (v2).
 6. **Special cases.** A lone window gets *A* inset by *g* when `single_window = "fill"`. A presented window (§3.12) gets `presentation_width`, full height, centred in *A*; every other window of its workspace is pushed off the screen on its side, and parks.
 7. **Output.** A target frame and a parked flag per window, plus overlay geometry (border rectangle; tab bars in v2).
 
@@ -363,7 +371,7 @@ This is a lighter version of OmniWM's pipeline (intake, world, effector, surface
 - **Memory:** for each window, the frame writer remembers the target, the last written frame and the last observed frame.
 - **Skipping:** writes within 0.5 pt of the last written frame are skipped.
 - **Order:** position, then size, then read back. Moving first lets the new size fit where the window is going (Firefox shrinks a window that would run off the bottom of the screen). If the window still isn't right, one more position–size–position pass, Rectangle's order, catches apps that shift themselves while resizing.
-- **Verifying:** apps round sizes (terminal cell grids) or refuse them (built-in minimum sizes). Differences up to 16 pt are accepted. A window that stays wider than asked teaches exowm its minimum width (§3.3); other refusals are left alone (v2).
+- **Verifying:** apps round sizes (terminal cell grids) or refuse them (built-in minimum sizes). Differences up to 16 pt are accepted. A window that stays wider than asked teaches exowm its minimum width (§3.3), but only if it's still wider half a second later, and again after exowm asks once more: apps can be slow to resize, like one that just moved to another display, and a slow app once got its LG width learned as a minimum on the laptop. The width keys forget a column's learned minimums and try again, so a wrong one never sticks. Other refusals are left alone (v2).
 - **Chromium and Electron apps** may turn on `AXEnhancedUserInterface`, which makes their windows animate when moved. exowm switches it off around writes, a known trick from Rectangle and yabai. Checking it costs a round trip, so animation steps rely on what the app's last resize found.
 - **Animation steps** only set the position: they aren't read back or reported. A step that arrives while a full frame is still waiting takes that frame's place but keeps its size.
 - **Frame echoes:** moved or resized notifications that match a pending or last-written frame come from exowm and are ignored. Anything else means the user or the app moved the window, and exowm puts it back.
@@ -372,7 +380,7 @@ This is a lighter version of OmniWM's pipeline (intake, world, effector, surface
 
 ### 6.6 Animation
 
-- **Clock:** a `CADisplayLink` on the managed display (`NSScreen.displayLink`) at the display's full rate: 60 Hz on the LG, 120 Hz on the built-in screen. Each tick carries the time its frame will be shown, and the springs are sampled for that moment. The clock runs only while something is moving, and follows the new main display after a display change.
+- **Clock:** a `CADisplayLink` on the fastest display (`NSScreen.displayLink`) at its full rate: 120 Hz on the built-in screen, 60 on the LG, 75 on the ASUS. Windows on a slower display just get steps it doesn't show. Each tick carries the time its frame will be shown, and the springs are sampled for that moment. The clock runs only while something is moving, and is rebuilt after display changes.
 - **Motion:** each moving window has a spring for x and one for y (OmniWM's `SpringAnimation`, imported unchanged: critically damped, stiffness 800, which takes about ⅓ s). A new command during a glide starts from where the window is and keeps its speed, so quick repeated presses blend into one motion. Scrolling is just every target shifting together.
 - **Along the strip:** the springs move a window's position on the strip, before parking (`Layout.frames`). Each frame, a window that is entirely off the screen is parked at the edge (`Layout.placement`). So windows entering or leaving the screen move with their neighbours, and stop at the edge.
 - **Sizes** change once, at the start, where the window is, because each resize makes the app redo its layout. The window is kept above the bottom of the screen, where Firefox would shrink it. On arrival, the full frame is written and read back, as without animation (§6.5), which is also when minimum widths are learned.
@@ -477,6 +485,7 @@ exowm uses one coordinate space everywhere: global, with the origin at the top-l
 | Several native Spaces | Manage only the current Space | M4 |
 | Docking, lid and sleep/wake changes arrive in bursts | Wait for them to settle, then rescan and redo the layout | M8 |
 | Windows move between screens while docking or undocking | Take every window back into the layout once the change settles | M8 |
+| A parked window can show on a neighbouring display, since macOS doesn't clip windows to one | Park only at edges no other display touches; park columns that would spill over | M8 |
 | Missed notifications | Rescan on triggers and on a slow timer | M1 |
 | Apps quit without NSWorkspace saying so (Phone) | Also watch each app's `isTerminated`; a rescan that gets no answer checks the app is still there; every minute, drop windows the window server no longer has | M6 fix |
 | Apps make windows they never show (Phone) | Only windows on screen join the strip | M6 fix |
@@ -495,7 +504,7 @@ Source: [OmniNull/OmniWM](https://github.com/OmniNull/OmniWM). Its [architecture
 |---|---|---|
 | `Core/Animation/SpringAnimation.swift` | Springs | Imported unchanged in M5; a small stand-in provides its `clamped(to:)` helper |
 | `Core/Layout/Niri/NiriConstraintSolver.swift` | v2: splitting a column's height within min/max sizes | Replace `NodeId` |
-| `Core/Layout/SideHiding.swift` | Not needed with one display (D9): parking is two lines in `Layout.swift` | — |
+| `Core/Layout/SideHiding.swift` | Its rule, the opposite edge when a parked window would overlap another display | Re-implemented in `Layout.swift` for M8: a few lines without OmniWM's monitor types |
 | `Core/PrivateAPIs.swift` | Window IDs, single-window focus | Imported unchanged in M1; a small stand-in logs its diagnostics calls, and exowm links the private SkyLight framework |
 | `Core/SkyLight/` (subset) | Window list, Spaces, window ordering (batch moves are refused to exowm, §6.4) | Drop the tracing hooks; keep the fallbacks |
 | `Core/Ax/` | Reference for per-app threads and frame verification | Re-implement, much smaller |
@@ -561,7 +570,7 @@ Source: [OmniNull/OmniWM](https://github.com/OmniNull/OmniWM). Its [architecture
 | ✅ M5 Animation | Spike SkyLight vs Accessibility moves; display link; springs; mailboxes | Scrolling looks smooth on both screens |
 | ✅ M6 Focus border | Border panel that follows the animation | The border tracks the focused window mid-animation |
 | ✅ M7 Centre and present | ⌥C centres the focused column and scrolls back; ⌥V presentation mode (§3.12). Replaces tabbed columns, moved to v2 on 2026-09-29 | The presented window comes back to its place, stack included |
-| M8 Dock and undock | Display swap, re-layout, display-link switch, ignoring a briefly connected second display | Undocking and re-docking never break the layout |
+| ✅ M8 Multiple displays | Workspaces across displays (§3.11), connecting and disconnecting, ⌥D and ⌥⇧D, parking that avoids other displays, the fastest display's clock | The laptop with an external monitor works, and docking or undocking never loses the workspace you're on |
 | M9 Hardening → v1.0 | Recreated windows, native fullscreen, sleep/wake, layout restored after apps restart | Daily driver |
 | After v1 | Trackpad scrolling, tabbed columns, configured sizes and minimum heights, edge masks, overview, dimming, minimap, IPC/CLI, animated workspace switch, GUI settings | |
 
@@ -598,7 +607,7 @@ None right now.
 | Q1 | Explicit stack/pop keys | Yes: ⌥[ ⌥] stack, ⌥⇧[ ⌥⇧] pop, replacing OmniWM's resize on those keys |
 | Q2 | Stacking into a full column | Refused, with a border flash |
 | Q3 | 3-window cap on tabbed columns | Yes |
-| Q4 | Laptop screen position | Never beside the LG: the laptop is always closed when docked (D9, §3.11) |
+| Q4 | Laptop screen position | Superseded on 2026-09-30: any arrangement works (D9, §3.11) |
 | Q5 | Where new windows go | A new column right of the focused one |
 | Q6 | Default column width | 1/2 |
 | Q7 | Wrap-around focus | Yes |
@@ -607,7 +616,7 @@ None right now.
 | Q10 | Restored (unminimised) windows | A new column next to the focused one |
 | Q11 | Dragging a tiled window | Snaps back; reordering by drag may come later |
 | Q12 | Workspace switch | Instant in v1 |
-| Q13 | Keys for toggle floating and centre column | None by default; bind them in the config. "Send to next display" was dropped with D9. Centre column got ⌥C on 2026-09-30: French is typed on a CA-FR layout, so losing ⌥C's ç doesn't matter |
+| Q13 | Keys for toggle floating and centre column | None by default; bind them in the config. "Send to next display" was dropped with D9, and came back with M8 (⌥⇧D). Centre column got ⌥C on 2026-09-30: French is typed on a CA-FR layout, so losing ⌥C's ç doesn't matter |
 | Q14 | Workspace indicator | A menu-bar item |
 
 ---
@@ -628,3 +637,4 @@ None right now.
 - *0.9.1 (2026-09-29): tabbed columns moved to v2 (D6); M7 is skipped, and the milestone numbers stay as they were.*
 - *0.9.2 (2026-09-29): phantom columns fixed. Windows join only when on screen (§3.6); app quits are also caught through each app's `isTerminated`, rescans that get no answer, and a per-minute sweep of windows the window server no longer has. Found when Phone, launched in the background, left an empty column.*
 - *0.10 (2026-09-30): M7 becomes centring and presentation (§3.12), asked for while dog-fooding: ⌥C centres the focused column and scrolls back, ⌥V shows the focused window alone. Presentation replaces the planned ⌥↩ maximise.*
+- *0.11 (2026-09-30): several displays at once (D9 changed, §3.11): workspaces belong to no display; ⌥N shows a hidden workspace on the focused display or goes to the one showing it; ⌥D focuses the next display and ⌥⇧D moves the workspace there; a display change never hides the workspace you're on, and a display that comes back takes back its workspace; parking avoids other displays; the clock runs on the fastest display. M8 becomes Multiple displays.*

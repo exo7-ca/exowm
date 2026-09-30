@@ -92,8 +92,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         conflictItem.isHidden = names.isEmpty
     }
 
-    /// The shown workspace next to the icon (its label, or its number), and every workspace in a submenu.
-    func showWorkspaces(active: Int, count: Int, labels: [Int: String], windowCounts: [Int]) {
+    /// The focused display's workspace next to the icon (its label, or its number), and every workspace
+    /// in a submenu: a check for that one, a dash for ones on other displays.
+    func showWorkspaces(active: Int, count: Int, labels: [Int: String], windowCounts: [Int], shown: Set<Int>) {
         statusItem.button?.title = " " + (labels[active] ?? "\(active + 1)")
         let submenu = NSMenu()
         for index in 0 ..< count {
@@ -103,7 +104,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             let item = NSMenuItem(title: "\(name) — \(contents)", action: #selector(selectWorkspace(_:)), keyEquivalent: "")
             item.target = self
             item.tag = index
-            item.state = index == active ? .on : .off
+            item.state = index == active ? .on : shown.contains(index) ? .mixed : .off
             submenu.addItem(item)
         }
         workspacesItem.submenu = submenu

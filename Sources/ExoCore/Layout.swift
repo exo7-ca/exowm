@@ -63,15 +63,17 @@ public enum Layout {
         return offset
     }
 
-    /// A placement for every window in the workspace, at its current scroll offset.
+    /// A placement for every window in the workspace, at its current scroll offset. `others` are the
+    /// full frames of the other displays, which parked windows must stay off.
     public static func placements(
         for workspace: Workspace,
         area: CGRect,
         settings: LayoutSettings,
-        minimumWidths: [WindowID: Double] = [:]
+        minimumWidths: [WindowID: Double] = [:],
+        avoiding others: [CGRect] = []
     ) -> [WindowID: Placement] {
         frames(for: workspace, area: area, settings: settings, minimumWidths: minimumWidths).mapValues {
-            placement($0, area: area)
+            placement($0, area: area, avoiding: others)
         }
     }
 
@@ -149,18 +151,41 @@ public enum Layout {
         return frames
     }
 
-    /// Where a window at `frame` on the strip goes: there, unless it's entirely off the screen, in
-    /// which case it's parked at the nearest edge.
-    public static func placement(_ frame: CGRect, area: CGRect) -> Placement {
-        var parked = frame
+    /// Where a window at `frame` on the strip goes: there, unless it's entirely off the screen, or it
+    /// would spill onto another display (`others`, their full frames): macOS doesn't clip windows to a
+    /// display. Then it parks at the edge on its side (DESIGN.md §5).
+    public static func placement(_ frame: CGRect, area: CGRect, avoiding others: [CGRect] = []) -> Placement {
+        let side: Edge
         if frame.maxX <= area.minX {
-            parked.origin.x = area.minX - frame.width + parkedSliver
+            side = .left
         } else if frame.minX >= area.maxX {
-            parked.origin.x = area.maxX - parkedSliver
+            side = .right
+        } else if others.contains(where: { $0.intersects(frame) }) {
+            side = frame.maxX > area.maxX ? .right : .left
         } else {
             return Placement(frame: frame, isParked: false)
         }
-        return Placement(frame: parked, isParked: true)
+        return Placement(frame: parked(frame, at: side, area: area, avoiding: others), isParked: true)
+    }
+
+    private enum Edge {
+        case left, right
+
+        var opposite: Edge { self == .left ? .right : .left }
+    }
+
+    /// `frame` moved off the screen at `side`, leaving a sliver; at the opposite edge if another display
+    /// touches that one (OmniWM's SideHiding does the same), or the bottom-right corner if both do.
+    private static func parked(_ frame: CGRect, at side: Edge, area: CGRect, avoiding others: [CGRect]) -> CGRect {
+        func at(_ side: Edge) -> CGRect {
+            var parked = frame
+            parked.origin.x = side == .left ? area.minX - frame.width + parkedSliver : area.maxX - parkedSliver
+            return parked
+        }
+        for candidate in [at(side), at(side.opposite)] where !others.contains(where: { $0.intersects(candidate) }) {
+            return candidate
+        }
+        return CGRect(x: area.maxX - parkedSliver, y: area.maxY - parkedSliver, width: frame.width, height: frame.height)
     }
 
     /// Splits a column top to bottom: the height left after the gaps between windows is shared out
@@ -178,11 +203,13 @@ public enum Layout {
         }
     }
 
-    /// Where a window of a hidden workspace waits: its usual size, parked at the right edge of the screen.
-    public static func hidden(_ placement: Placement, area: CGRect) -> Placement {
+    /// Where a window of a hidden workspace waits: its usual size, parked at the right edge of `area`
+    /// (the main display's), or the left one if another display touches the right. A window coming
+    /// from another display is brought level with `area` first, or it could end up off every display.
+    public static func hidden(_ placement: Placement, area: CGRect, avoiding others: [CGRect] = []) -> Placement {
         var frame = placement.frame
-        frame.origin.x = area.maxX - parkedSliver
-        return Placement(frame: frame, isParked: true)
+        frame.origin.y = min(max(frame.minY, area.minY), max(area.maxY - frame.height, area.minY))
+        return Placement(frame: parked(frame, at: .right, area: area, avoiding: others), isParked: true)
     }
 
     private static func fillsWorkingArea(_ workspace: Workspace, _ settings: LayoutSettings) -> Bool {

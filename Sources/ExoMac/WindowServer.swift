@@ -3,6 +3,7 @@
 
 import AppKit
 import CoreGraphics
+import ExoCore
 
 /// What the window server knows about a window.
 public struct ServerWindow: Sendable {
@@ -88,14 +89,43 @@ private struct WindowQuery: Sendable {
     }()
 }
 
+/// A connected display, in global top-left-origin coordinates like Accessibility uses (DESIGN.md §6.9).
+public struct Screen: Equatable, Sendable {
+    public let id: DisplayID
+    public let name: String
+    /// The whole display.
+    public let frame: CGRect
+    /// Below the menu bar and beside the Dock: where windows go.
+    public let visibleFrame: CGRect
+    /// The display with the menu bar.
+    public let isMain: Bool
+}
+
 @MainActor
 public enum ScreenGeometry {
-    /// The main display's visible frame (below the menu bar, beside the Dock), in global
-    /// top-left-origin coordinates like Accessibility uses (DESIGN.md §6.9).
-    public static func workingArea() -> CGRect? {
-        guard let screen = NSScreen.screens.first else { return nil }
-        let visible = screen.visibleFrame
-        return CGRect(x: visible.minX, y: screen.frame.maxY - visible.maxY, width: visible.width, height: visible.height)
+    /// Every display, left to right then top to bottom (DESIGN.md §3.11).
+    public static func screens() -> [Screen] {
+        guard let primary = NSScreen.screens.first else { return [] }
+        let height = primary.frame.maxY
+        func flipped(_ rect: CGRect) -> CGRect {
+            CGRect(x: rect.minX, y: height - rect.maxY, width: rect.width, height: rect.height)
+        }
+        return NSScreen.screens.map { screen in
+            Screen(
+                id: id(of: screen), name: screen.localizedName, frame: flipped(screen.frame),
+                visibleFrame: flipped(screen.visibleFrame), isMain: screen == primary
+            )
+        }
+        .sorted { ($0.frame.minX, $0.frame.minY) < ($1.frame.minX, $1.frame.minY) }
+    }
+
+    /// The display's UUID, which it keeps from one connection to the next.
+    private static func id(of screen: NSScreen) -> DisplayID {
+        let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+        let display = CGDirectDisplayID(number?.uint32Value ?? 0)
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(display)?.takeRetainedValue(),
+              let string = CFUUIDCreateString(nil, uuid) as String? else { return DisplayID("display-\(display)") }
+        return DisplayID(string)
     }
 
     /// `rect` in those top-left-origin coordinates, turned into AppKit's bottom-left-origin ones.
