@@ -38,6 +38,7 @@ Everything, keys included, can be changed in `~/.config/exowm-dev/config.toml` (
 make run     # build, bundle "exowm Dev.app", sign it, install it in ~/Applications and launch it
 make test    # run the ExoCore unit tests
 make logs    # stream exowm's log
+make release # build an optimized, signed "exowm.app" and zip it for another Mac
 ```
 
 On first launch, macOS asks for Accessibility access: turn on **exowm Dev** in System Settings → Privacy & Security → Accessibility. The permission survives rebuilds because `make run` signs the app with your Apple Development certificate. Set `EXOWM_SIGNING_IDENTITY` to use another identity.
@@ -45,6 +46,24 @@ On first launch, macOS asks for Accessibility access: turn on **exowm Dev** in S
 The menu-bar item shows the permission status, how many windows exowm manages, and any other window managers that are running. **List Windows** writes the full list to `~/.local/state/exowm-dev/windows.txt`, with each window's bundle ID (for rules) and what exowm would do with it.
 
 If the permission ever looks granted but exowm says it isn't (for example after changing the signing identity), remove **exowm Dev** from the Accessibility list and add it again, or run `tccutil reset Accessibility com.jfboily.exowm.dev`.
+
+## Install for daily use
+
+`make release` builds an optimized **exowm.app** (bundle ID `com.jfboily.exowm`), signs it with your Apple Development certificate and zips it as `build/exowm-<version>.zip`. It's separate from exowm Dev: its own settings in `~/.config/exowm/`, its own saved layout and its own Accessibility entry. Don't run both on one Mac; they would fight over the windows.
+
+On the other Mac (Apple Silicon, macOS 26 or later; no Xcode needed):
+
+1. Copy the zip over (AirDrop, iCloud Drive, a USB stick…), unzip it, and move **exowm.app** to `/Applications`.
+2. The app is signed but not notarized, so macOS blocks the first launch of a copy that came through AirDrop, Mail or a browser. Either clear the download flag in Terminal (`xattr -dr com.apple.quarantine /Applications/exowm.app`), or open it once, then choose **Open Anyway** in System Settings → Privacy & Security.
+3. Turn on **exowm** in System Settings → Privacy & Security → Accessibility.
+4. To start it at login: System Settings → General → Login Items & Extensions → Open at Login → **+** → exowm.
+5. Quit OmniWM or any other tiling window manager, and remove it from your login items: exowm pauses while one runs.
+
+The first launch writes `~/.config/exowm/config.toml`. To bring your settings along, copy `~/.config/exowm-dev/config.toml` from this Mac there instead.
+
+**Updating:** run `make release` again, quit exowm from its menu (it puts every window back on screen), replace the app and open it. Builds signed with the same certificate keep the Accessibility permission. The version comes from `VERSION`; the build number counts commits, so it tells which commit a build came from.
+
+**Logs:** `/usr/bin/log stream --level info --predicate 'subsystem == "com.jfboily.exowm"'`.
 
 ## Layout
 
@@ -54,6 +73,7 @@ If the permission ever looks granted but exowm says it isn't (for example after 
 | `Sources/ExoMac` | macOS glue: Accessibility observers and frame writes (one queue per app), the display clock, the focus border, window focus, hotkeys, window-server levels and corner radii. `PrivateAPIs.swift` comes unchanged from OmniWM (see NOTICE). |
 | `Sources/exowm` | The menu-bar app and `WindowManager`, the controller that ties it together. |
 | `Scripts/dev.sh` | Builds, bundles, signs, installs and launches the dev app. |
+| `Scripts/release.sh` | Builds, bundles, signs and zips the release app (`make release`). |
 
 ## Licence
 

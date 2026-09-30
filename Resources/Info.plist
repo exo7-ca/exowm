@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Template: Scripts/dev.sh fills in __BUNDLE_ID__ and __APP_NAME__. -->
+<!-- Template: Scripts/dev.sh and Scripts/release.sh fill in __BUNDLE_ID__ and __APP_NAME__; release.sh also sets the version from VERSION. -->
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
