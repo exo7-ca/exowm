@@ -25,6 +25,7 @@ extension Config {
         # reveal = "minimal"                        # "minimal" scrolls as little as possible, "center" centres
         # wrap_focus = true                         # focus wraps from the last column to the first
         # single_window = "fill"                    # a lone window fills the screen ("fill"), or not ("keep")
+        # presentation_width = 0.6667               # the window ⌥V shows alone, in the middle
 
         [animation]
         # enabled = true                            # macOS "Reduce motion" turns animations off too

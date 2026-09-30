@@ -67,6 +67,15 @@ public struct Workspace: Equatable, Codable, Sendable {
     /// Recently selected windows, most recent last.
     private var history: [WindowID] = []
     private static let historyLimit = 32
+    /// While the selected column is centred (⌥C), where the view was before (DESIGN.md §3.12).
+    public private(set) var offsetBeforeCentering: Double?
+    /// The window shown alone, in presentation mode (⌥V, DESIGN.md §3.12).
+    public private(set) var presented: WindowID?
+
+    /// Centring and presentation are moments, not layout: they aren't saved.
+    private enum CodingKeys: String, CodingKey {
+        case columns, selection, scrollOffset, history
+    }
 
     public init() {}
 
@@ -123,6 +132,7 @@ public struct Workspace: Equatable, Codable, Sendable {
             columns.remove(at: index)
         }
         history.removeAll { $0 == window }
+        if presented == window { presented = nil }
         guard selection == window else { return }
 
         if let previous = history.last {
@@ -136,8 +146,11 @@ public struct Workspace: Equatable, Codable, Sendable {
 
     // MARK: Focus
 
+    /// Focusing another column ends centring; focusing another window ends presentation.
     public mutating func select(_ window: WindowID) {
         guard let index = columnIndex(of: window) else { return }
+        if index != selectedColumnIndex { offsetBeforeCentering = nil }
+        if window != presented { presented = nil }
         selection = window
         columns[index].active = window
         history.removeAll { $0 == window }
@@ -166,6 +179,31 @@ public struct Workspace: Equatable, Codable, Sendable {
             guard let index = stack.firstIndex(of: window), stack.indices.contains(index + direction.step) else { return }
             select(stack[index + direction.step])
         }
+    }
+
+    // MARK: Centring and presentation
+
+    public var isCentered: Bool {
+        offsetBeforeCentering != nil
+    }
+
+    /// Centres the selected column on screen, or scrolls back to where the view was.
+    public mutating func toggleCentered() {
+        if let offset = offsetBeforeCentering {
+            scrollOffset = offset
+            offsetBeforeCentering = nil
+        } else if selection != nil {
+            offsetBeforeCentering = scrollOffset
+        }
+    }
+
+    /// Shows the selected window alone, or ends that.
+    public mutating func togglePresentation() {
+        presented = presented == nil ? selection : nil
+    }
+
+    public mutating func endPresentation() {
+        presented = nil
     }
 
     // MARK: Moving windows and columns

@@ -25,6 +25,8 @@ public struct LayoutSettings: Equatable, Sendable {
     public var singleWindowFill: Bool
     /// The most windows a column can stack (DESIGN.md D7).
     public var maxWindowsPerColumn: Int
+    /// How wide the window shown alone in presentation mode is, as a proportion of the working width.
+    public var presentationWidth: Double
 
     public init(
         gap: Double = 16,
@@ -34,7 +36,8 @@ public struct LayoutSettings: Equatable, Sendable {
         reveal: RevealMode = .minimal,
         wrapFocus: Bool = true,
         singleWindowFill: Bool = true,
-        maxWindowsPerColumn: Int = 3
+        maxWindowsPerColumn: Int = 3,
+        presentationWidth: Double = 2.0 / 3
     ) {
         self.gap = gap
         self.outerGap = outerGap
@@ -44,5 +47,6 @@ public struct LayoutSettings: Equatable, Sendable {
         self.wrapFocus = wrapFocus
         self.singleWindowFill = singleWindowFill
         self.maxWindowsPerColumn = maxWindowsPerColumn
+        self.presentationWidth = presentationWidth
     }
 }

@@ -51,6 +51,13 @@ struct ConfigTests {
         ))
     }
 
+    @Test func thePresentationWidthIsReadAndChecked() throws {
+        #expect(try parse("[layout]\npresentation_width = 0.8").config.layout.presentationWidth == 0.8)
+        let (config, warnings) = try parse("[layout]\npresentation_width = 1.5")
+        #expect(config.layout.presentationWidth == LayoutSettings().presentationWidth)
+        #expect(warnings == ["layout.presentation_width must be between 0.2 and 1"])
+    }
+
     @Test func aSyntaxErrorReportsItsLine() {
         #expect(throws: ConfigError.self) { try parse("[layout]\ngap = = 3") }
         do {

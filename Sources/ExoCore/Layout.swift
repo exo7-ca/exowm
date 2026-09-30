@@ -28,7 +28,8 @@ public enum Layout {
     }
 
     /// The scroll offset that shows the selected column fully, never leaving empty space past either
-    /// end of the strip. `.minimal` moves as little as possible; `.center` centres the column.
+    /// end of the strip. `.minimal` moves as little as possible; `.center` centres the column. A column
+    /// centred on request (⌥C) sits in the middle even if that leaves empty space (DESIGN.md §3.12).
     public static func revealOffset(
         for workspace: Workspace,
         area: CGRect,
@@ -46,6 +47,10 @@ public enum Layout {
         let maxOffset = max(stripWidth - room, 0)
         var offset = min(max(workspace.scrollOffset, 0), maxOffset)
         if let selected = workspace.selectedColumnIndex {
+            if workspace.isCentered {
+                // Showing the left edge still wins when the column is wider than the screen.
+                return min(starts[selected] + widths[selected] / 2 - room / 2, starts[selected])
+            }
             switch settings.reveal {
             case .minimal:
                 offset = max(offset, starts[selected] + widths[selected] - room)
@@ -78,6 +83,47 @@ public enum Layout {
         area: CGRect,
         settings: LayoutSettings,
         minimumWidths: [WindowID: Double] = [:]
+    ) -> [WindowID: CGRect] {
+        var frames = stripFrames(for: workspace, area: area, settings: settings, minimumWidths: minimumWidths)
+        if let presented = workspace.presented {
+            present(presented, in: workspace, frames: &frames, screen: area, settings: settings, minimumWidths: minimumWidths)
+        }
+        return frames
+    }
+
+    /// Presentation mode (DESIGN.md §3.12): the presented window alone in the middle, full height;
+    /// every other window pushed off the screen on its side of it, where it parks.
+    private static func present(
+        _ presented: WindowID,
+        in workspace: Workspace,
+        frames: inout [WindowID: CGRect],
+        screen: CGRect,
+        settings: LayoutSettings,
+        minimumWidths: [WindowID: Double]
+    ) {
+        guard let presentedColumn = workspace.columnIndex(of: presented) else { return }
+        for (index, column) in workspace.columns.enumerated() {
+            for window in column.windows where window != presented {
+                guard var frame = frames[window] else { continue }
+                frame.origin.x = index < presentedColumn
+                    ? min(frame.minX, screen.minX - frame.width)
+                    : max(frame.minX, screen.maxX)
+                frames[window] = frame
+            }
+        }
+        let area = screen.insetBy(dx: settings.outerGap, dy: settings.outerGap)
+        let gap = settings.gap
+        let width = max(columnWidth(settings.presentationWidth, areaWidth: area.width, gap: gap), minimumWidths[presented] ?? 0)
+        frames[presented] = rounded(CGRect(
+            x: area.midX - width / 2, y: area.minY + gap, width: width, height: area.height - 2 * gap
+        ))
+    }
+
+    private static func stripFrames(
+        for workspace: Workspace,
+        area: CGRect,
+        settings: LayoutSettings,
+        minimumWidths: [WindowID: Double]
     ) -> [WindowID: CGRect] {
         let area = area.insetBy(dx: settings.outerGap, dy: settings.outerGap)
         let gap = settings.gap

@@ -92,6 +92,8 @@ final class WindowManager {
     /// The workspace of windows that left because they were minimized or their app was hidden,
     /// so they come back to it.
     private var homes: [WindowID: Int] = [:]
+    /// Floating windows a presentation hid, by workspace: they come back when it ends (DESIGN.md §3.12).
+    private var hiddenForPresentation: [Int: Set<WindowID>] = [:]
 
     private var focusIntent: (window: WindowID, deadline: ContinuousClock.Instant)?
     private var lastFocused: WindowID?
@@ -281,6 +283,7 @@ final class WindowManager {
     }
 
     private func resetFrames() {
+        hiddenForPresentation = [:]
         motion.stopAll()
         clock.stop()
         targets = [:]
@@ -316,6 +319,10 @@ final class WindowManager {
 
     private func perform(_ command: Command) {
         guard isManaging else { return }
+        // Any other key ends a presentation first, then does its job (DESIGN.md §3.12).
+        let endsPresentation = workspace.presented != nil && !command.keepsPresentation
+        if endsPresentation { workspace.endPresentation() }
+        defer { if endsPresentation { relayout() } }
         switch command {
         case let .focus(direction):
             workspace.focus(direction, wrap: settings.wrapFocus)
@@ -348,6 +355,11 @@ final class WindowManager {
         case .balanceColumn:
             workspace.balanceSelectedColumn()
             relayout()
+        case .centerColumn:
+            workspace.toggleCentered()
+            relayout()
+        case .togglePresentation:
+            togglePresentation()
         case let .switchWorkspace(index):
             switchWorkspace(to: index)
         case let .sendToWorkspace(index):
@@ -384,7 +396,7 @@ final class WindowManager {
         for (floatingWindow, home) in workspaces.floating {
             if home == previous {
                 parkFloating(floatingWindow)
-            } else if home == index {
+            } else if home == index, !isHidden(floating: floatingWindow, home: home) {
                 unparkFloating(floatingWindow)
             }
         }
@@ -406,6 +418,37 @@ final class WindowManager {
         focusSelection()
     }
 
+    /// Shows the selected window alone in the middle of the screen, or puts everything back. The
+    /// workspace's floating windows hide too, until it ends; ones that open meanwhile, like a
+    /// dialog of the presented window, show (DESIGN.md §3.12).
+    private func togglePresentation() {
+        if workspace.presented == nil, let focused = lastFocused, workspaces.isFloating(focused) {
+            // The window with focus isn't one that can be presented.
+            NSSound.beep()
+            return
+        }
+        workspace.togglePresentation()
+        if workspace.presented != nil {
+            let floating = workspaces.floating.filter { $0.value == workspaces.active }.map(\.key)
+            hiddenForPresentation[workspaces.active] = Set(floating)
+            floating.forEach(parkFloating)
+        }
+        relayout()
+    }
+
+    /// Floating windows show with their workspace, except the ones its presentation hid.
+    private func isHidden(floating window: WindowID, home: Int) -> Bool {
+        home != workspaces.active || hiddenForPresentation[home]?.contains(window) == true
+    }
+
+    /// A presentation that ended, however it ended, gives back the floating windows it hid.
+    private func restoreFloatingAfterPresentations() {
+        for (index, hidden) in hiddenForPresentation where workspaces.spaces[index].presented == nil {
+            hiddenForPresentation[index] = nil
+            if index == workspaces.active { hidden.forEach(unparkFloating) }
+        }
+    }
+
     /// Hides a floating window at the right edge, remembering where it was.
     private func parkFloating(_ window: WindowID) {
         accessibility.frame(of: window) { [weak self] frame in
@@ -416,7 +459,7 @@ final class WindowManager {
 
     private func parkFloating(_ window: WindowID, from frame: CGRect) {
         guard isManaging, let area, let element = accessibility.element(for: window),
-              let home = workspaces.floating[window], home != workspaces.active else { return }
+              let home = workspaces.floating[window], isHidden(floating: window, home: home) else { return }
         if targets[window]?.isParked != true {
             floatingFrames[window] = onScreen(frame)
         }
@@ -452,6 +495,7 @@ final class WindowManager {
     /// animations are off. Windows of hidden workspaces keep their usual size, parked at the right edge.
     private func relayout(animated: Bool = true) {
         guard isManaging, let area else { return }
+        restoreFloatingAfterPresentations()
         workspace.scrollOffset = Layout.revealOffset(
             for: workspace, area: area, settings: settings, minimumWidths: minimumWidths
         )
@@ -723,6 +767,9 @@ final class WindowManager {
         lastWrite[window] = nil
         snapBacks[window] = nil
         floatingFrames[window] = nil
+        for index in hiddenForPresentation.keys {
+            hiddenForPresentation[index]?.remove(window)
+        }
         relayout()
         if wasSelected { recoverFocus() }
     }
@@ -801,6 +848,12 @@ final class WindowManager {
             focusIntent = nil
         }
         guard let home = workspaces.index(of: window) else { return }
+        if hiddenForPresentation[workspaces.active]?.contains(window) == true {
+            // ⌘-Tab to a floating window the presentation hid ends it.
+            workspace.endPresentation()
+            relayout()
+            return
+        }
         if home != workspaces.active {
             // Right after a switch, windows that just parked may still report focus.
             if let lastSwitch, lastSwitch.duration(to: .now) < Self.switchSettle { return }

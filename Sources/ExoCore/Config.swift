@@ -148,7 +148,7 @@ private struct ConfigFile: Decodable {
 private struct LayoutSection: Decodable {
     static let known: Set = [
         "gap", "outer_gap", "width_presets", "default_width", "max_windows_per_column", "reveal", "wrap_focus",
-        "single_window", "tab_bar_height",
+        "single_window", "presentation_width", "tab_bar_height",
     ]
 
     var gap: Double?
@@ -159,6 +159,7 @@ private struct LayoutSection: Decodable {
     var reveal: String?
     var wrapFocus: Bool?
     var singleWindow: String?
+    var presentationWidth: Double?
     var unknownKeys: [String]
 
     init(from decoder: any Decoder) throws {
@@ -171,6 +172,7 @@ private struct LayoutSection: Decodable {
         reveal = try container.value("reveal")
         wrapFocus = try container.value("wrap_focus")
         singleWindow = try container.value("single_window")
+        presentationWidth = try container.value("presentation_width")
         unknownKeys = container.unknownKeys(known: Self.known, prefix: "layout.")
     }
 
@@ -187,6 +189,7 @@ private struct LayoutSection: Decodable {
         check(gap, "gap", 0 ... 200) { settings.gap = $0 }
         check(outerGap, "outer_gap", 0 ... 500) { settings.outerGap = $0 }
         check(defaultWidth, "default_width", 0.05 ... 1) { settings.defaultWidth = $0 }
+        check(presentationWidth, "presentation_width", 0.2 ... 1) { settings.presentationWidth = $0 }
         if let widthPresets {
             if !widthPresets.isEmpty, widthPresets.allSatisfy({ (0.05 ... 1).contains($0) }) {
                 settings.widthPresets = widthPresets

@@ -15,12 +15,25 @@ public enum Command: Hashable, Sendable {
     case adjustHeight(Double)
     case resetHeight
     case balanceColumn
+    /// Centre the selected column, or scroll back (DESIGN.md §3.12).
+    case centerColumn
+    /// Show the selected window alone in the middle of the screen, or put everything back.
+    case togglePresentation
     /// Workspace indices are zero-based; config names count from 1.
     case switchWorkspace(Int)
     case sendToWorkspace(Int)
     case workspaceBackAndForth
     case nextWorkspace
     case previousWorkspace
+
+    /// Whether a presentation keeps running through this command: only its own toggle and switching
+    /// workspaces do. Any other command ends it first, then does its job (DESIGN.md §3.12).
+    public var keepsPresentation: Bool {
+        switch self {
+        case .togglePresentation, .switchWorkspace, .workspaceBackAndForth, .nextWorkspace, .previousWorkspace: true
+        default: false
+        }
+    }
 }
 
 /// The name each command has in config.toml, and its default key.
@@ -70,6 +83,8 @@ public enum CommandCatalog {
         Entry(name: "height.shrink", command: .adjustHeight(-0.1), defaultKey: "opt+shift+-", summary: "window shorter"),
         Entry(name: "height.reset", command: .resetHeight, defaultKey: "ctrl+opt+r", summary: "reset the window's height"),
         Entry(name: "height.balance", command: .balanceColumn, defaultKey: "opt+shift+b", summary: "even out the column's heights"),
+        Entry(name: "column.center", command: .centerColumn, defaultKey: "opt+c", summary: "centre the column, or scroll back"),
+        Entry(name: "present", command: .togglePresentation, defaultKey: "opt+v", summary: "show the window alone in the middle, or everything again"),
     ]
 
     public static func entry(named name: String) -> Entry? {

@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** draft 0.9.2 · 2026-09-29 · living document · M0–M6 done; M7 moved to v2
+> **Status:** draft 0.10 · 2026-09-30 · living document · M0–M7 done
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -111,6 +111,7 @@ These are checked after every state change in debug builds; a violation is a bug
 
 - Each workspace keeps its own scroll offset.
 - When focus changes, the strip scrolls just enough to show the focused column fully, plus its gap (`reveal = "minimal"`, OmniWM's `centerFocusedColumn = "never"`). With `reveal = "center"` it always centres the column instead.
+- It never shows empty space past either end of the strip, except while ⌥C centres a column (§3.12).
 - A strip narrower than the display is left-aligned.
 - A workspace with a single window fills the working area (`single_window = "fill"`, from OmniWM's `singleWindowFit`).
 - Focus wraps from the last column to the first and back (OmniWM's `infiniteLoop = true`).
@@ -135,7 +136,7 @@ These are checked after every state change in debug builds; a violation is a bug
 | Minimise | The window leaves the strip. When restored, it comes back as a new column on its own workspace, and that workspace is shown. |
 | App hidden (⌘H) | Its windows leave the layout but keep their slots; unhiding restores them. Until M9 they come back as new columns on their own workspace instead of in their old slot. |
 | Native fullscreen | Left to macOS (the window lives on its own Space). Its slot is kept and restored on exit. |
-| Maximise (exowm) | ⌥↩ makes the focused window cover the working area until you toggle it back. Nothing else moves. |
+| Maximise (exowm) | Replaced by presentation mode (⌥V, §3.12): with `presentation_width = 1` the window covers the working area, and the others park. |
 | Moved by the mouse | A tiled window dragged by the user snaps back to its slot. Dragging to reorder may come later. |
 | App quits | All its windows leave. exowm hears it from NSWorkspace and from the app's own `isTerminated` flag. An app that stops answering a rescan is checked for being gone, and every minute any window the window server no longer has is dropped: Phone quit without NSWorkspace saying so. |
 | Window recreated | Ghostty and browsers sometimes destroy and recreate a window. If the new one appears within a short grace period, it inherits the old slot (M9). |
@@ -197,6 +198,23 @@ Moved to v2 on 2026-09-29, to finish the rest of v1 first. The design stays here
   - The animation clock moves to the new screen: 60 Hz on the LG, 120 Hz on the built-in screen.
 - If a second display is connected for a moment (for example, plugging in the LG before closing the lid), exowm keeps managing only the main display and leaves windows elsewhere alone. When they land back on the managed display, exowm takes them back into the layout.
 
+
+### 3.12 Centring and presentation
+
+Added on 2026-09-30 from dog-fooding. Both are moments, not layout: the window never leaves its column, and neither is saved across exowm restarts.
+
+- **Centre (⌥C)** scrolls so the focused column sits in the middle of the screen, even when that leaves empty space before the first column or after the last. ⌥C again scrolls back to where the view was.
+  - Focusing another column ends it (by key, click or ⌘-Tab), and scrolling carries on normally from there.
+  - Moving within the column, moving the column, or stacking and popping keep it: the focused column stays in the middle.
+  - A column wider than the screen shows its left edge, as usual.
+- **Presentation (⌥V)** shows the focused window alone in the middle of the screen, full height and `presentation_width` wide (⅔ by default).
+  - Every other window of the workspace parks at the edge on its own side, floating ones included; floating windows that open meanwhile, like a dialog of the presented window, show.
+  - ⌥V again, and everything glides back: the window returns to its column, stack included.
+  - Any other key ends it first, then does its job: ⌥→ ends it and focuses the next column. Switching workspaces keeps it for when you come back.
+  - Focus landing on another tiled window of the workspace ends it, and so does ⌘-Tab to a floating window it hid, or a new window. Focus moving to a floating window that shows, like that dialog, doesn't.
+  - With a floating window focused, ⌥V beeps.
+  - Hidden windows leave their 1-pt slivers at the screen edges (§7).
+
 ---
 
 ## 4. Commands and default keys
@@ -222,9 +240,9 @@ The defaults copy today's OmniWM bindings (muscle memory), plus ChainYourMac-sty
 | Window height ±10 % | ⌥⇧= / ⌥⇧- | |
 | Reset window height | ⌃⌥R | |
 | Balance sizes | ⌥⇧B | |
-| Centre column | — | ChainYourMac uses ⌥C |
+| Centre column | ⌥C | Again to scroll back (§3.12); ChainYourMac uses ⌥C too |
+| Present window | ⌥V | Alone in the middle; again to put everything back (§3.12) |
 | Toggle tabbed | ⌥T | v2 |
-| Maximise | ⌥↩ | |
 | Toggle floating | — | |
 | Raise floating windows | ⌥⇧R | |
 | Switch to workspace 1–9 | ⌥1–9 | |
@@ -246,7 +264,7 @@ Hotkeys use Carbon `RegisterEventHotKey`, like OmniWM. It needs no extra permiss
 
 1. **Widths.** *wᵢ* = width(*pᵢ*), capped at *A*.width − 2*g*, then raised to the widest learned minimum width among the column's windows.
 2. **Strip positions.** *s₀* = 0 and *sᵢ₊₁* = *sᵢ* + *wᵢ* + *g*. Column *i*'s left edge on screen is *xᵢ* = *A*.minX + *g* + *sᵢ* − *v*.
-3. **Reveal (minimal).** If *x*sel < *A*.minX + *g*, decrease *v* by the difference. If *x*sel + *w*sel > *A*.maxX − *g*, increase *v* by the overflow. If the whole strip fits on screen, *v* = 0.
+3. **Reveal (minimal).** If *x*sel < *A*.minX + *g*, decrease *v* by the difference. If *x*sel + *w*sel > *A*.maxX − *g*, increase *v* by the overflow. If the whole strip fits on screen, *v* = 0. A column centred with ⌥C gets *v* = *s*sel + *w*sel/2 − (*A*.width − 2*g*)/2, even below 0 or past the end of the strip (§3.12).
 4. **Heights.**
    - In a normal column with *k* windows, *H* = *A*.height − (*k* + 1)·*g* is shared out by weight. Windows stack from the top with *g* between them.
    - In a tabbed column (v2), the active window gets *A*.height − 2*g* − `tab_bar_height` and starts below the tab bar.
@@ -254,7 +272,7 @@ Hotkeys use Carbon `RegisterEventHotKey`, like OmniWM. It needs no extra permiss
    - The parked frame keeps the same y, with x = *A*.minX − width + 1 (left edge) or x = *A*.maxX − 1 (right edge).
    - It goes on the side where its column lies relative to the viewport. OmniWM's `SideHiding` computes this.
    - Hidden workspaces park the same way, and so will background tabs (v2).
-6. **Special cases.** A maximised window gets *A* inset by *g*. So does a lone window when `single_window = "fill"`.
+6. **Special cases.** A lone window gets *A* inset by *g* when `single_window = "fill"`. A presented window (§3.12) gets `presentation_width`, full height, centred in *A*; every other window of its workspace is pushed off the screen on its side, and parks.
 7. **Output.** A target frame and a parked flag per window, plus overlay geometry (border rectangle; tab bars in v2).
 
 **Worked example.** Take the LG (*A* = 3008 × 1662, *g* = 16).
@@ -400,6 +418,7 @@ max_windows_per_column = 3
 reveal = "minimal"          # "minimal" | "center"
 wrap_focus = true
 single_window = "fill"      # "fill" | "keep"
+presentation_width = 0.6667 # the window ⌥V shows alone
 tab_bar_height = 24         # v2, with tabbed columns
 
 [animation]
@@ -540,7 +559,7 @@ Source: [OmniNull/OmniWM](https://github.com/OmniNull/OmniWM). Its [architecture
 | ✅ M4 Workspaces | 1–9 with switch, send, back-and-forth; parking hidden workspaces; following ⌘-Tab; drift repair; menu-bar indicator | Your ⌥1–9 workflow works |
 | ✅ M5 Animation | Spike SkyLight vs Accessibility moves; display link; springs; mailboxes | Scrolling looks smooth on both screens |
 | ✅ M6 Focus border | Border panel that follows the animation | The border tracks the focused window mid-animation |
-| ~~M7 Tabbed columns~~ | Moved to v2 on 2026-09-29 (§3.9) | |
+| ✅ M7 Centre and present | ⌥C centres the focused column and scrolls back; ⌥V presentation mode (§3.12). Replaces tabbed columns, moved to v2 on 2026-09-29 | The presented window comes back to its place, stack included |
 | M8 Dock and undock | Display swap, re-layout, display-link switch, ignoring a briefly connected second display | Undocking and re-docking never break the layout |
 | M9 Hardening → v1.0 | Recreated windows, native fullscreen, sleep/wake, layout restored after apps restart | Daily driver |
 | After v1 | Trackpad scrolling, tabbed columns, configured sizes and minimum heights, edge masks, overview, dimming, minimap, IPC/CLI, animated workspace switch, GUI settings | |
@@ -587,7 +606,7 @@ None right now.
 | Q10 | Restored (unminimised) windows | A new column next to the focused one |
 | Q11 | Dragging a tiled window | Snaps back; reordering by drag may come later |
 | Q12 | Workspace switch | Instant in v1 |
-| Q13 | Keys for toggle floating and centre column | None by default; bind them in the config. "Send to next display" was dropped with D9 |
+| Q13 | Keys for toggle floating and centre column | None by default; bind them in the config. "Send to next display" was dropped with D9. Centre column got ⌥C on 2026-09-30: French is typed on a CA-FR layout, so losing ⌥C's ç doesn't matter |
 | Q14 | Workspace indicator | A menu-bar item |
 
 ---
@@ -607,3 +626,4 @@ None right now.
 - *0.9 (2026-09-29): M6 done. The focus border is a panel ordered right below the focused window with AppKit (SkyLight ordering not needed), with the window server's corner radius; it follows animations, hides when focus leaves the tiled windows, and blinks when a stack is refused. `[border]` settings. Floating windows get no ring.*
 - *0.9.1 (2026-09-29): tabbed columns moved to v2 (D6); M7 is skipped, and the milestone numbers stay as they were.*
 - *0.9.2 (2026-09-29): phantom columns fixed. Windows join only when on screen (§3.6); app quits are also caught through each app's `isTerminated`, rescans that get no answer, and a per-minute sweep of windows the window server no longer has. Found when Phone, launched in the background, left an empty column.*
+- *0.10 (2026-09-30): M7 becomes centring and presentation (§3.12), asked for while dog-fooding: ⌥C centres the focused column and scrolls back, ⌥V shows the focused window alone. Presentation replaces the planned ⌥↩ maximise.*
