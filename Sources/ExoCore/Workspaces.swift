@@ -192,6 +192,31 @@ public struct Workspaces: Equatable, Codable, Sendable {
         spaces[index].insert(window, width: width)
     }
 
+    /// Puts a tiled window back where it was in workspace `index` (see `Workspace.restore`).
+    public mutating func restoreTiled(_ window: WindowID, to slot: Slot, in index: Int, limit: Int) -> Bool {
+        guard spaces.indices.contains(index), self.index(of: window) == nil else { return false }
+        return spaces[index].restore(window, to: slot, limit: limit)
+    }
+
+    /// Where each of `windows` sits, with its workspace, left to right: to put them back after their
+    /// app restarts.
+    public func slots(of windows: [WindowID]) -> [(window: WindowID, workspace: Int, slot: Slot)] {
+        spaces.indices.flatMap { index in
+            spaces[index].windows.filter(windows.contains).compactMap { window in
+                spaces[index].slot(of: window).map { (window, index, $0) }
+            }
+        }
+    }
+
+    /// The same workspaces with windows renamed: IDs that came back different after their app restarted.
+    public func renaming(_ names: [WindowID: WindowID]) -> Workspaces {
+        guard !names.isEmpty else { return self }
+        var renamed = self
+        renamed.spaces = spaces.map { $0.renaming(names) }
+        renamed.floating = Dictionary(floating.map { (names[$0.key] ?? $0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
+        return renamed
+    }
+
     public mutating func addFloating(_ window: WindowID, to index: Int) {
         guard spaces.indices.contains(index), self.index(of: window) == nil else { return }
         floating[window] = index

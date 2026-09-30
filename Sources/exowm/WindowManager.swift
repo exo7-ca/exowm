@@ -102,6 +102,36 @@ final class WindowManager {
     /// Floating windows a presentation hid, by workspace: they come back when it ends (DESIGN.md §3.12).
     private var hiddenForPresentation: [Int: Set<WindowID>] = [:]
 
+    /// Where windows that left may come back to (DESIGN.md §3.6), by window: minimized, hidden with
+    /// their app or by it, or gone full screen.
+    private var slots: [WindowID: Slot] = [:]
+    /// The place of each app's last closed window, for a moment: Ghostty and browsers sometimes close a
+    /// window and open a new one in its stead.
+    private var closed: [pid_t: (workspace: Int, slot: Slot, at: ContinuousClock.Instant)] = [:]
+    /// The places of an app's windows, noted as the first of them closes: if the app is quitting, the
+    /// others follow one by one.
+    private var arrangements: [pid_t: (windows: [Departed], at: ContinuousClock.Instant)] = [:]
+    /// Places waiting for apps to start again, by bundle ID, left to right: where their windows were
+    /// when they quit, or when exowm last saved the layout.
+    private var departed: [String: [Departed]] = [:]
+    /// New IDs of windows that came back after their app restarted, by old ID, so the next ones find
+    /// their neighbours.
+    private var renamed: [WindowID: WindowID] = [:]
+    /// Each window's app and title, saved with the layout to recognise it after its app restarts.
+    private var identities: [WindowID: SavedWindow] = [:]
+
+    private struct Departed {
+        let window: WindowID
+        let identity: SavedWindow
+        let workspace: Int
+        let slot: Slot
+    }
+
+    /// How long a closed window's place waits for a window its app opens in its stead.
+    private static let recreateGrace: Duration = .milliseconds(1500)
+    /// How soon after an app starts its windows count as coming back rather than new.
+    private static let restartGrace: TimeInterval = 60
+
     private var focusIntent: (window: WindowID, deadline: ContinuousClock.Instant)?
     private var lastFocused: WindowID?
     /// When exowm last switched workspaces itself: focus reports right after it are echoes.
@@ -212,17 +242,26 @@ final class WindowManager {
             }
             let found = Dictionary((tiled + floating).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             let saved = self.stateStore.load()
-            self.workspaces = (saved?.workspaces ?? Workspaces()).restored(
+            let (names, waiting) = self.recognise(saved, among: tiled + floating)
+            self.departed = waiting
+            for window in tiled + floating {
+                self.identities[window.id] = SavedWindow(bundleID: window.snapshot.bundleID, title: window.snapshot.title)
+            }
+            self.workspaces = (saved?.workspaces.renaming(names) ?? Workspaces()).restored(
                 tiled: tiled.map(\.id),
                 floating: floating.map(\.id),
                 home: { found[$0].flatMap { self.rules.effects(for: $0.snapshot).workspace } },
                 width: { found[$0].map(self.initialWidth(of:)) ?? self.settings.defaultWidth }
             )
             self.assignDisplays()
-            self.minimumWidths = saved?.minimumWidths.filter { found[$0.key] != nil } ?? [:]
+            self.minimumWidths = Dictionary(
+                (saved?.minimumWidths ?? [:]).map { (names[$0.key] ?? $0.key, $0.value) }, uniquingKeysWith: max
+            ).filter { found[$0.key] != nil }
             if let saved {
-                let kept = saved.workspaces.tiledWindows.filter { found[$0] != nil }.count
-                Log.layout.notice("restored the saved layout: \(kept) of \(tiled.count) tiled windows kept their place")
+                let kept = saved.workspaces.renaming(names).tiledWindows.filter { found[$0] != nil }.count
+                Log.layout.notice(
+                    "restored the saved layout: \(kept) of \(tiled.count) tiled windows kept their place, \(names.count) recognised after their app restarted"
+                )
             }
             for window in floating {
                 self.floatingFrames[window.id] = self.onScreen(window.snapshot.frame)
@@ -292,6 +331,12 @@ final class WindowManager {
 
     private func resetFrames() {
         hiddenForPresentation = [:]
+        slots = [:]
+        closed = [:]
+        arrangements = [:]
+        departed = [:]
+        renamed = [:]
+        identities = [:]
         motion.stopAll()
         clock.stop()
         targets = [:]
@@ -787,7 +832,101 @@ final class WindowManager {
     }
 
     private var savedState: SavedState {
-        SavedState(workspaces: workspaces, minimumWidths: minimumWidths)
+        SavedState(workspaces: workspaces, minimumWidths: minimumWidths, windows: identities)
+    }
+
+    // MARK: Windows coming back
+
+    /// Windows whose app restarted since the layout was saved are back under new IDs: recognised by
+    /// app and title, then by order, they get their old places (DESIGN.md §3.6). Saved windows of apps
+    /// that aren't running yet wait for those apps to start.
+    private func recognise(_ saved: SavedState?, among windows: [DiscoveredWindow]) -> ([WindowID: WindowID], [String: [Departed]]) {
+        guard let saved, let identities = saved.windows else { return ([:], [:]) }
+        let savedIDs = saved.workspaces.tiledWindows + saved.workspaces.floating.keys
+        let known = Set(savedIDs)
+        let present = Set(windows.map(\.id))
+        // Only a window whose app has gone since can be back under another ID.
+        let gone = savedIDs.filter { !present.contains($0) && NSRunningApplication(processIdentifier: $0.pid) == nil }
+        let names = WindowMatching.match(
+            saved: gone.compactMap { window in identities[window].map { (window: window, info: $0) } },
+            current: windows.filter { !known.contains($0.id) }.map {
+                (window: $0.id, info: SavedWindow(bundleID: $0.snapshot.bundleID, title: $0.snapshot.title))
+            }
+        )
+        var waiting: [String: [Departed]] = [:]
+        for place in saved.workspaces.renaming(names).slots(of: gone.filter { names[$0] == nil }) {
+            guard let identity = identities[place.window], let bundle = identity.bundleID else { continue }
+            waiting[bundle, default: []].append(Departed(window: place.window, identity: identity, workspace: place.workspace, slot: place.slot))
+        }
+        return (names, waiting)
+    }
+
+    /// Where a returning window goes back to, if exowm remembers (DESIGN.md §3.6): the same window
+    /// back from the Dock, a hidden app or full screen; a window its app opened in place of one it just
+    /// closed; or one of a restarted app's windows.
+    private func returningPlace(for window: DiscoveredWindow, home: Int) -> (workspace: Int, slot: Slot)? {
+        if let slot = slots.removeValue(forKey: window.id) { return (home, slot) }
+        if let last = closed[window.id.pid], last.at.duration(to: .now) < Self.recreateGrace {
+            closed[window.id.pid] = nil
+            return (last.workspace, last.slot)
+        }
+        guard let bundle = window.snapshot.bundleID, var waiting = departed[bundle], !waiting.isEmpty,
+              let launched = NSRunningApplication(processIdentifier: window.id.pid)?.launchDate,
+              Date().timeIntervalSince(launched) < Self.restartGrace else { return nil }
+        let entry = waiting.remove(at: waiting.firstIndex { $0.identity.title == window.snapshot.title } ?? 0)
+        departed[bundle] = waiting.isEmpty ? nil : waiting
+        renamed[entry.window] = window.id
+        return (entry.workspace, entry.slot.renaming(renamed))
+    }
+
+    /// Notes where all of an app's tiled windows are, unless that was done a moment ago.
+    private func noteArrangement(of pid: pid_t) {
+        if let noted = arrangements[pid], noted.at.duration(to: .now) < .seconds(5) { return }
+        let windows = workspaces.tiledWindows.filter { $0.pid == pid }
+        arrangements[pid] = (workspaces.slots(of: windows).compactMap { place in
+            identities[place.window].map { Departed(window: place.window, identity: $0, workspace: place.workspace, slot: place.slot) }
+        }, .now)
+    }
+
+    /// A window closed, or its app hid it: if the window server still has it, it was hidden, and it
+    /// comes back to its place when shown again. A closed window's place waits a moment for a window
+    /// its app opens in its stead, and the app's windows are noted in case it's quitting.
+    private func windowDisappeared(_ window: WindowID) {
+        guard let home = workspaces.index(of: window) else { return }
+        noteArrangement(of: window.pid)
+        if !workspaces.isFloating(window), let slot = workspaces.spaces[home].slot(of: window) {
+            closed[window.pid] = (home, slot, .now)
+        }
+        remove(window, rememberingHome: WindowServer.window(window.number) != nil)
+    }
+
+    /// An app quit: its windows leave, and their places wait for it to start again.
+    private func appQuit(_ pid: pid_t) {
+        var noted = arrangements.removeValue(forKey: pid).flatMap { $0.at.duration(to: .now) < .seconds(30) ? $0.windows : nil } ?? []
+        let stillHere = workspaces.tiledWindows.filter { window in window.pid == pid && !noted.contains { $0.window == window } }
+        noted += workspaces.slots(of: stillHere).compactMap { place in
+            identities[place.window].map { Departed(window: place.window, identity: $0, workspace: place.workspace, slot: place.slot) }
+        }
+        if let bundle = noted.first?.identity.bundleID { departed[bundle] = noted }
+        closed[pid] = nil
+        removeWindows(of: pid)
+    }
+
+    /// Whether the display `window` is on shows the Space exowm manages: another of exowm's windows
+    /// there is on screen (parked ones count). With a full-screen Space or another desktop showing,
+    /// none is. Displays each have their own Space, so only that display's windows count.
+    private func managedSpaceIsShowing(except window: WindowID, existing: [UInt32: ServerWindow]) -> Bool {
+        let display = targets[window].flatMap { screen(containing: $0.frame) }?.id
+        return (workspaces.tiledWindows + workspaces.floating.keys).contains { other in
+            guard other != window, existing[other.number]?.isOnScreen == true else { return false }
+            guard let display else { return true }
+            return targets[other].flatMap { screen(containing: $0.frame) }?.id == display
+        }
+    }
+
+    /// A window as big as a whole display is in full screen, native or an app's own: left alone.
+    private func coversADisplay(_ frame: CGRect) -> Bool {
+        screens.contains { $0.frame.isClose(to: frame) }
     }
 
     /// The width a rule gives the window's new column, or the default.
@@ -873,7 +1012,7 @@ final class WindowManager {
         case let .appeared(window):
             admit(window)
         case let .disappeared(window):
-            remove(window)
+            windowDisappeared(window)
         case let .minimized(window):
             remove(window, rememberingHome: true)
         case let .moved(window):
@@ -894,7 +1033,7 @@ final class WindowManager {
                 }
             }
         case let .appTerminated(pid):
-            removeWindows(of: pid)
+            appQuit(pid)
         case let .appHidden(pid):
             removeWindows(of: pid, rememberingHome: true)
         case let .appUnhidden(pid):
@@ -905,6 +1044,13 @@ final class WindowManager {
             border.hide()
             accessibility.scanEveryApp()
             showBorderForFrontmostWindow()
+            if case .woke = event { reapplyAfterWake() }
+            // A window leaving full screen may still cover the display at first: look again shortly.
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(1500))
+                guard let self, self.isManaging else { return }
+                self.accessibility.scanEveryApp()
+            }
         case .screensChanged:
             // Docking, the lid, and sleep and wake come in bursts: wait for about a second of quiet.
             displayChange?.cancel()
@@ -913,6 +1059,19 @@ final class WindowManager {
                 guard !Task.isCancelled else { return }
                 self?.displaysChanged()
             }
+        }
+    }
+
+    /// After sleep, windows may have been moved about while displays went off and on: once things
+    /// settle, every window gets its frame again. Display changes redo the layout by themselves.
+    private func reapplyAfterWake() {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard let self, self.isManaging, self.displayChange == nil else { return }
+            self.targets = self.targets.filter { self.workspaces.isFloating($0.key) }
+            self.strip = [:]
+            self.relayout(animated: false)
+            Log.layout.notice("woke up; every window put back in place")
         }
     }
 
@@ -925,19 +1084,30 @@ final class WindowManager {
         }
     }
 
-    /// A new window joins the workspace it left from (if minimized or hidden), its rule's workspace,
-    /// or the shown one. Tiled windows get a new column; floating ones are parked if that workspace is hidden.
+    /// A window joins the workspace it left from (if minimized or hidden), its rule's workspace, or
+    /// the shown one. A returning tiled window goes back to its place; a new one gets a new column.
+    /// Floating ones are parked if that workspace is hidden.
     private func admit(_ window: DiscoveredWindow) {
         guard workspaces.index(of: window.id) == nil else { return }
         let disposition = Eligibility.classify(window.snapshot, rules: rules)
         if case .ignore = disposition { return }
-        let home = homes.removeValue(forKey: window.id)
+        // As big as a whole display: an app's own full screen, left alone like the native one.
+        if coversADisplay(window.snapshot.frame) { return }
+        var home = homes.removeValue(forKey: window.id)
             ?? rules.effects(for: window.snapshot).workspace
             ?? workspaces.active
         appNames[window.id] = window.snapshot.appName
+        identities[window.id] = SavedWindow(bundleID: window.snapshot.bundleID, title: window.snapshot.title)
         if disposition == .tile {
-            workspaces.addTiled(window.id, to: home, width: initialWidth(of: window))
-            Log.windows.info("admitted \(window.id, privacy: .public) (\(window.snapshot.appName, privacy: .public))")
+            if let place = returningPlace(for: window, home: home),
+               workspaces.restoreTiled(window.id, to: place.slot, in: place.workspace, limit: settings.maxWindowsPerColumn) {
+                home = place.workspace
+                if lastFocused == window.id { workspaces.modify(home) { $0.select(window.id) } }
+                Log.windows.info("\(window.id, privacy: .public) (\(window.snapshot.appName, privacy: .public)) is back in its place")
+            } else {
+                workspaces.addTiled(window.id, to: home, width: initialWidth(of: window))
+                Log.windows.info("admitted \(window.id, privacy: .public) (\(window.snapshot.appName, privacy: .public))")
+            }
         } else {
             workspaces.addFloating(window.id, to: home)
         }
@@ -958,7 +1128,10 @@ final class WindowManager {
     /// should return to this workspace.
     private func remove(_ window: WindowID, rememberingHome: Bool = false) {
         guard let home = workspaces.index(of: window) else { return }
-        if rememberingHome { homes[window] = home }
+        if rememberingHome {
+            homes[window] = home
+            if slots[window] == nil, let slot = workspaces.spaces[home].slot(of: window) { slots[window] = slot }
+        }
         let wasSelected = home == workspaces.active && workspace.selection == window
         workspaces.remove(window)
         motion.stop(window)
@@ -969,6 +1142,7 @@ final class WindowManager {
         cornerRadii[window] = nil
         minimumWidths[window] = nil
         appNames[window] = nil
+        identities[window] = nil
         lastWrite[window] = nil
         snapBacks[window] = nil
         widthChecks.remove(window)
@@ -981,7 +1155,14 @@ final class WindowManager {
     }
 
     private func removeWindows(of pid: pid_t, rememberingHome: Bool = false) {
-        for window in workspaces.tiledWindows + workspaces.floating.keys where window.pid == pid {
+        let windows = (workspaces.tiledWindows + workspaces.floating.keys).filter { $0.pid == pid }
+        if rememberingHome {
+            // Noted together, their places point at each other, so they come back in order.
+            for place in workspaces.slots(of: windows) {
+                slots[place.window] = place.slot
+            }
+        }
+        for window in windows {
             remove(window, rememberingHome: rememberingHome)
         }
     }
@@ -990,16 +1171,34 @@ final class WindowManager {
     /// change turned from tiled to floating or back (they stay on their workspace).
     private func reconcile(_ pid: pid_t, _ windows: [DiscoveredWindow]) {
         let listed = Set(windows.map(\.id))
+        let existing = WindowServer.windows()
         for window in workspaces.tiledWindows + workspaces.floating.keys where window.pid == pid && !listed.contains(window) {
-            remove(window)
+            guard !existing.isEmpty else { continue }
+            guard let server = existing[window.number] else {
+                remove(window)
+                continue
+            }
+            // Still there, so not closed. On another Space (a full-screen one, say) it stays; hidden by
+            // its app while the rest shows, it leaves, and comes back to its place (DESIGN.md §3.6).
+            if !server.isOnScreen, managedSpaceIsShowing(except: window, existing: existing) {
+                remove(window, rememberingHome: true)
+            }
         }
         for window in windows {
+            if workspaces.index(of: window.id) != nil {
+                identities[window.id] = SavedWindow(bundleID: window.snapshot.bundleID, title: window.snapshot.title)
+            }
             let disposition = Eligibility.classify(window.snapshot, rules: rules)
             let floating = workspaces.isFloating(window.id)
             switch disposition {
             case .ignore(.notOnScreen):
-                // A managed window caught mid-change stays; new ones join once they're shown.
-                break
+                // New windows join once they're shown. A managed one hidden by its app while the rest
+                // shows leaves, and comes back to its place.
+                if workspaces.index(of: window.id) != nil, managedSpaceIsShowing(except: window.id, existing: existing) {
+                    remove(window.id, rememberingHome: true)
+                }
+            case .ignore(.fullscreen), .ignore(.minimized):
+                remove(window.id, rememberingHome: true)
             case .ignore:
                 remove(window.id)
             case .tile where floating, .float where workspaces.index(of: window.id) != nil && !floating:
@@ -1119,11 +1318,18 @@ final class WindowManager {
     /// Puts a window back where the layout wants it (or parked, for a hidden workspace), once the
     /// user lets go of the mouse.
     private func checkDrift(_ window: WindowID) {
-        accessibility.frame(of: window) { [weak self] frame in
+        accessibility.state(of: window) { [weak self] state in
             guard let self else { return }
-            guard self.isManaging, let frame, let target = self.targets[window], !self.motion.isMoving(window) else {
+            guard self.isManaging, let state, let target = self.targets[window], !self.motion.isMoving(window) else {
                 self.driftChecks.remove(window)
                 self.setNeedsBorderUpdate()
+                return
+            }
+            let frame = state.frame
+            if state.isFullscreen || self.coversADisplay(frame) {
+                // Full screen, native or an app's own, is left alone; the window's place waits for it.
+                self.driftChecks.remove(window)
+                self.remove(window, rememberingHome: true)
                 return
             }
             if frame.isClose(to: self.settled[window] ?? target.frame) {

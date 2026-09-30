@@ -25,6 +25,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let pauseItem = NSMenuItem(title: "Pause", action: nil, keyEquivalent: "p")
     private let workspacesItem = NSMenuItem(title: "Workspaces", action: nil, keyEquivalent: "")
     private let openListItem = NSMenuItem(title: "Open Window List", action: nil, keyEquivalent: "")
+    private let loginItem = NSMenuItem(title: "Open at Login", action: nil, keyEquivalent: "")
     private var hasPermission = true
     private var isPaused = false
 
@@ -58,6 +59,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         openListItem.isEnabled = false
         menu.addItem(openListItem)
         menu.addItem(.separator())
+        loginItem.action = #selector(toggleOpenAtLogin)
+        loginItem.target = self
+        menu.addItem(loginItem)
         menu.addItem(command("Quit \(AppInfo.name)", #selector(quit), key: "q"))
 
         statusItem.menu = menu
@@ -127,7 +131,16 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     func menuWillOpen(_ menu: NSMenu) {
+        loginItem.state = LoginItem.isEnabled ? .on : .off
         onMenuWillOpen?()
+    }
+
+    @objc private func toggleOpenAtLogin() {
+        if let problem = LoginItem.setEnabled(!LoginItem.isEnabled) {
+            Log.app.error("couldn't change Open at Login: \(problem, privacy: .public)")
+            NSSound.beep()
+        }
+        loginItem.state = LoginItem.isEnabled ? .on : .off
     }
 
     @objc private func selectWorkspace(_ sender: NSMenuItem) {

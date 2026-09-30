@@ -2,7 +2,7 @@
 
 A personal scrolling window manager for macOS. Windows live on an endless strip of columns, each holding 1–3 windows. [DESIGN.md](DESIGN.md) has the full design.
 
-**Status: milestone M8 (multiple displays).** exowm lays out windows as a scrolling strip of columns, each holding 1–3 windows, on nine workspaces shared by all your displays. Windows glide into place on springs, and a ring marks the focused window.
+**Status: 1.0.** exowm lays out windows as a scrolling strip of columns, each holding 1–3 windows, on nine workspaces shared by all your displays. Windows glide into place on springs, and a ring marks the focused window.
 
 | Key | Action |
 |---|---|
@@ -29,7 +29,7 @@ A personal scrolling window manager for macOS. Windows live on an endless strip 
 
 A column holds at most 3 windows; stacking into a full one makes the focus ring blink. Scrolling, moving, stacking and resizing glide, in about a third of a second; switching workspaces is instant. `[animation]` in the config tunes the springs or turns them off, and so does macOS's Reduce Motion setting. `[border]` sets the ring's width and colour, or turns it off. The menu-bar item shows the current workspace (a label from the config, or its number) and switches workspaces from its menu; focusing a window on another workspace, by clicking it or with ⌘-Tab, switches there. With several displays, each shows one workspace: ⌥1–9 brings a hidden workspace to the display you're on, or takes you to the display already showing it.
 
-Everything, keys included, can be changed in `~/.config/exowm-dev/config.toml` (**Open Config…** in the menu); changes apply on save, and exowm writes a starter file listing every setting and command the first time it runs. The layout survives exowm restarts. **Pause** in the menu-bar item moves every window back on screen and stops managing them; **Quit** does the same before exiting. exowm also pauses by itself while another tiling window manager (OmniWM, AeroSpace, Amethyst, yabai) runs.
+Everything, keys included, can be changed in `~/.config/exowm-dev/config.toml` (**Open Config…** in the menu); changes apply on save, and exowm writes a starter file listing every setting and command the first time it runs. The layout survives exowm restarts, and windows find their places again after being minimized, hidden, in full screen, or after their app restarts, reboots included. **Pause** in the menu-bar item moves every window back on screen and stops managing them; **Quit** does the same before exiting. exowm also pauses by itself while another tiling window manager (OmniWM, AeroSpace, Amethyst, yabai) runs.
 
 ## Requirements
 
@@ -60,7 +60,7 @@ On the other Mac (Apple Silicon, macOS 26 or later; no Xcode needed):
 1. Copy the zip over (AirDrop, iCloud Drive, a USB stick…), unzip it, and move **exowm.app** to `/Applications`.
 2. The app is signed but not notarized, so macOS blocks the first launch of a copy that came through AirDrop, Mail or a browser. Either clear the download flag in Terminal (`xattr -dr com.apple.quarantine /Applications/exowm.app`), or open it once, then choose **Open Anyway** in System Settings → Privacy & Security.
 3. Turn on **exowm** in System Settings → Privacy & Security → Accessibility.
-4. To start it at login: System Settings → General → Login Items & Extensions → Open at Login → **+** → exowm.
+4. To start it at login, choose **Open at Login** in its menu.
 5. Quit OmniWM or any other tiling window manager, and remove it from your login items: exowm pauses while one runs.
 
 The first launch writes `~/.config/exowm/config.toml`. To bring your settings along, copy `~/.config/exowm-dev/config.toml` from this Mac there instead.

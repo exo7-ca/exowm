@@ -4,7 +4,7 @@
 import Foundation
 
 /// What exowm keeps in state.json across its own restarts (DESIGN.md §6.8). Window IDs only name the
-/// same windows while their apps keep running; restoring after an app restarts comes in M9.
+/// same windows while their apps keep running; after that, windows are recognised by app and title.
 public struct SavedState: Equatable, Codable, Sendable {
     /// 3 added what each display shows; version 2 files read the same way.
     public static let currentVersion = 3
@@ -12,10 +12,13 @@ public struct SavedState: Equatable, Codable, Sendable {
     public var version = SavedState.currentVersion
     public var workspaces: Workspaces
     public var minimumWidths: [WindowID: Double]
+    /// Each window's app and title, to recognise it after its app restarts and its ID changes.
+    public var windows: [WindowID: SavedWindow]?
 
-    public init(workspaces: Workspaces, minimumWidths: [WindowID: Double]) {
+    public init(workspaces: Workspaces, minimumWidths: [WindowID: Double], windows: [WindowID: SavedWindow]? = nil) {
         self.workspaces = workspaces
         self.minimumWidths = minimumWidths
+        self.windows = windows
     }
 
     /// Reads the current format, or M3's single-workspace one as workspace 1. `nil` for anything else.

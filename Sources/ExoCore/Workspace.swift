@@ -117,6 +117,50 @@ public struct Workspace: Equatable, Codable, Sendable {
         return workspace
     }
 
+    /// Puts `window` back in `slot` (DESIGN.md §3.6): into its old column if one of that column's
+    /// windows is still here and it has room (`limit`), next to it if not, else as a column between
+    /// its old neighbours. `false` if none of those windows is left. The selection doesn't change.
+    public mutating func restore(_ window: WindowID, to slot: Slot, limit: Int) -> Bool {
+        guard !contains(window) else { return true }
+        func column(holdingAny windows: [WindowID]) -> Int? {
+            columns.firstIndex { $0.windows.contains(where: windows.contains) }
+        }
+        if let index = column(holdingAny: slot.columnMates) {
+            guard columns[index].windows.count < limit else {
+                columns.insert(Column(windows: [window], width: slot.width), at: index + 1)
+                return true
+            }
+            columns[index].windows.insert(window, at: min(slot.stackIndex, columns[index].windows.count))
+            if let weight = slot.weight { columns[index].weights[window] = weight }
+            return true
+        }
+        if let index = column(holdingAny: slot.leftNeighbours) {
+            columns.insert(Column(windows: [window], width: slot.width), at: index + 1)
+            return true
+        }
+        if let index = column(holdingAny: slot.rightNeighbours) {
+            columns.insert(Column(windows: [window], width: slot.width), at: index)
+            return true
+        }
+        return false
+    }
+
+    /// The same strip with windows renamed: IDs that came back different after their app restarted.
+    public func renaming(_ names: [WindowID: WindowID]) -> Workspace {
+        var workspace = self
+        for index in workspace.columns.indices {
+            var column = workspace.columns[index]
+            column.windows = column.windows.map { names[$0] ?? $0 }
+            column.active = column.active.map { names[$0] ?? $0 }
+            column.weights = Dictionary(column.weights.map { (names[$0.key] ?? $0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
+            workspace.columns[index] = column
+        }
+        workspace.selection = selection.map { names[$0] ?? $0 }
+        workspace.history = history.map { names[$0] ?? $0 }
+        workspace.presented = presented.map { names[$0] ?? $0 }
+        return workspace
+    }
+
     /// Adds `window` as a new column at the end without changing the selection.
     public mutating func append(_ window: WindowID, width: Double) {
         guard !contains(window) else { return }

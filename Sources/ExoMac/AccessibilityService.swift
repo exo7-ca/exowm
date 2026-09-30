@@ -135,6 +135,23 @@ public final class AccessibilityService {
         }
     }
 
+    /// The window's frame, and whether it's in native full screen, read afresh.
+    public func state(
+        of window: WindowID, completion: @escaping @Sendable @MainActor ((frame: CGRect, isFullscreen: Bool)?) -> Void
+    ) {
+        guard let element = elementsByWindow[window] else {
+            completion(nil)
+            return
+        }
+        queues.queue(for: window.pid).async {
+            let frame = element.element.frame
+            let isFullscreen = element.element.bool("AXFullScreen") ?? false
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { completion(frame.map { ($0, isFullscreen) }) }
+            }
+        }
+    }
+
     public func frame(of window: WindowID, completion: @escaping @Sendable @MainActor (CGRect?) -> Void) {
         guard let element = elementsByWindow[window] else {
             completion(nil)

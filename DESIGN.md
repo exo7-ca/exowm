@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** draft 0.11 · 2026-09-30 · living document · M0–M8 done
+> **Status:** 1.0 · 2026-09-30 · living document · M0–M9 done: exowm 1.0
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -132,20 +132,23 @@ These are checked after every state change in debug builds; a violation is a bug
 | New window | If eligible and no rule says otherwise: new column right of the selected column, at the default width, focused and scrolled into view. A rule can send it to another workspace, where it is parked. |
 | Eligibility | See *Which windows exowm manages* below. |
 | Close | The window leaves its column, an empty column is removed, and the strip closes the gap. |
-| Minimise | The window leaves the strip. When restored, it comes back as a new column on its own workspace, and that workspace is shown. |
-| App hidden (⌘H) | Its windows leave the layout but keep their slots; unhiding restores them. Until M9 they come back as new columns on their own workspace instead of in their old slot. |
-| Native fullscreen | Left to macOS (the window lives on its own Space). Its slot is kept and restored on exit. |
+| Minimise | The window leaves the strip, and exowm remembers its place (its column's other windows and its spot among them, and the windows either side). When restored, it goes back there on its own workspace, and that workspace is shown: into its old column if one of its windows is still there and it has room, else between its old neighbours, else as a new column. |
+| App hidden (⌘H) | Its windows leave the layout, their places noted together so they come back in order; unhiding puts them back there. |
+| Native fullscreen | Left to macOS (the window lives on its own Space). It leaves the strip, and goes back to its place on exit. A window as big as a whole display, an app's own full screen, is left alone the same way. While a full-screen Space shows, windows Accessibility doesn't list stay (it only lists the current Space's). |
 | Maximise (exowm) | Replaced by presentation mode (⌥V, §3.12): with `presentation_width = 1` the window covers the working area, and the others park. |
 | Moved by the mouse | A tiled window dragged by the user snaps back to its slot. Dragging to reorder may come later. |
-| App quits | All its windows leave. exowm hears it from NSWorkspace and from the app's own `isTerminated` flag. An app that stops answering a rescan is checked for being gone, and every minute any window the window server no longer has is dropped: Phone quit without NSWorkspace saying so. |
-| Window recreated | Ghostty and browsers sometimes destroy and recreate a window. If the new one appears within a short grace period, it inherits the old slot (M9). |
+| App quits | All its windows leave. exowm hears it from NSWorkspace and from the app's own `isTerminated` flag. An app that stops answering a rescan is checked for being gone, and every minute any window the window server no longer has is dropped: Phone quit without NSWorkspace saying so. Their places wait for the app to start again: windows it opens within a minute of starting go back to them, matched by title, then in order. |
+| Window recreated | Ghostty and browsers sometimes destroy and recreate a window. If a new one of the same app appears within 1.5 s, it takes the old one's place. |
+| Hidden by its app | Some apps hide a window instead of closing it. One that goes off screen while the rest of its display shows leaves, and comes back to its place when shown again. |
+| exowm or the Mac restarts | The saved layout keeps each window's app and title. Windows whose app restarted meanwhile are recognised by app and title, then in order, and get their places back; an app that starts later gets its windows' places back as it opens them. |
+| Sleep and wake | Once things settle, every window gets its frame again: displays going off and on can move them. |
 
 **Which windows exowm manages.** The checks run in this order:
 
 1. **Not on the window server's normal level (0): ignored.** This covers always-on-top windows (picture-in-picture video, meeting controls, floating palettes, apps set to "keep on top"), which stay visible on every workspace, and desktop or menu-bar windows. The level comes from the window server itself, in one call for all windows. So it doesn't depend on how each app describes its windows, and a slow app can't delay it.
 2. **Not role `AXWindow`, minimised, or in native fullscreen: ignored.**
 3. **Owned by an app without a Dock icon: ignored.** Examples: Notification Centre, menu-bar utilities, other window managers' overlays.
-4. **Not on screen: ignored until it is.** An app can make a window it never shows (Phone, launched in the background, did), which would otherwise be an empty column. A new window that isn't showing yet is looked at again for about a second. A window already managed stays, even if a rescan catches it off screen. Parked windows count as on screen.
+4. **Not on screen: ignored until it is.** An app can make a window it never shows (Phone, launched in the background, did), which would otherwise be an empty column. A new window that isn't showing yet is looked at again for about a second. A window already managed that a rescan finds off screen stays if its display is showing another Space (a full-screen one, say); if the rest of its display shows, its app hid it, and it leaves remembering its place. Parked windows count as on screen.
 5. **Not subrole `AXStandardWindow`, or not resizable: floats.** Examples: dialogs, panels, fixed-size windows.
 6. **Everything else is tiled.** Rules (M3) can override any of this.
 
@@ -258,7 +261,7 @@ The defaults copy today's OmniWM bindings (muscle memory), plus ChainYourMac-sty
 | Back and forth | ⌃⌥Tab | The workspace shown before this one |
 | Next workspace | ⌥⌘→ | Wraps from the last to the first |
 | Previous workspace | — | Keeps ⌥⌘← free for browsers' "previous tab" |
-| Rescue all windows | Menu item | Unparks everything; also runs on quit |
+| Rescue all windows | Menu item | Pause does it: every window back on screen. Quit does too |
 
 Hotkeys use Carbon `RegisterEventHotKey`, like OmniWM. It needs no extra permission, and Option-only combinations work with it on your macOS 27 (your OmniWM bindings use it today).
 
@@ -399,7 +402,7 @@ This is a lighter version of OmniWM's pipeline (intake, world, effector, surface
   - A refused command (stacking into a full column) makes it blink twice; macOS beeps when no ring is showing.
   - 5 pt, #0091FF (today's OmniWM values), set in `[border]`.
 - **Tab bars (v2):** one clickable panel per tabbed column, in the space reserved at the column's top.
-- **Menu-bar item:** shows the current workspace. Its menu has Open config, Reload, Rescue windows, Dump state and Quit.
+- **Menu-bar item:** shows the focused display's workspace. Its menu has the workspaces, Pause (which puts every window back on screen, the rescue), Open Config, Reload Config, List Windows, Open at Login and Quit.
 - exowm never manages its own windows.
 
 ### 6.8 Config
@@ -413,7 +416,7 @@ This is a lighter version of OmniWM's pipeline (intake, world, effector, surface
 - **Problems:** a TOML syntax error, or a value of the wrong type, rejects the whole file: exowm keeps the last good config and shows why in the menu. Anything else is skipped with a warning listed in the menu, and the rest applies. That covers an unknown setting, a value out of range, an unknown command, a key it can't read and an unusable rule.
 - **Keys:** `"command" = "modifiers+key"`, with ctrl, opt, shift and cmd; `"none"` turns a command's key off. A key set in the config takes precedence over a default that uses the same key.
 - **First run:** exowm writes a starter file with every setting at its default, every command with its key, and the two rules.
-- **Runtime state** (not config) lives in `~/.local/state/exowm/state.json`: every workspace's layout, floating windows' workspaces and the shown workspace, restored after an exowm restart for windows whose apps kept running. Its format has a version number; M3's single-workspace file is read as workspace 1.
+- **Runtime state** (not config) lives in `~/.local/state/exowm/state.json`: every workspace's layout, floating windows' workspaces and the shown workspace, restored after an exowm restart, and each window's app and title, to recognise windows whose app restarted meanwhile (§3.6). Its format has a version number; M3's single-workspace file is read as workspace 1.
 
 ```toml
 # ~/.config/exowm/config.toml (applied on save)
@@ -482,6 +485,8 @@ exowm uses one coordinate space everywhere: global, with the origin at the top-l
 | Dialogs, sheets, popovers, panels | Eligibility filter and rules | M1, M3 |
 | Apps describe their own windows oddly to Accessibility | Manage only windows on the window server's normal level | M1 |
 | Native fullscreen | Hands off; keep the slot | M9 |
+| Accessibility only lists windows of the current Space | A window it doesn't list is gone only if the window server doesn't have it either | M9 |
+| Windows get shuffled across sleep and wake | Once things settle, every window gets its frame again | M9 |
 | Several native Spaces | Manage only the current Space | M4 |
 | Docking, lid and sleep/wake changes arrive in bursts | Wait for them to settle, then rescan and redo the layout | M8 |
 | Windows move between screens while docking or undocking | Take every window back into the layout once the change settles | M8 |
@@ -571,7 +576,7 @@ Source: [OmniNull/OmniWM](https://github.com/OmniNull/OmniWM). Its [architecture
 | ✅ M6 Focus border | Border panel that follows the animation | The border tracks the focused window mid-animation |
 | ✅ M7 Centre and present | ⌥C centres the focused column and scrolls back; ⌥V presentation mode (§3.12). Replaces tabbed columns, moved to v2 on 2026-09-29 | The presented window comes back to its place, stack included |
 | ✅ M8 Multiple displays | Workspaces across displays (§3.11), connecting and disconnecting, ⌥D and ⌥⇧D, parking that avoids other displays, the fastest display's clock | The laptop with an external monitor works, and docking or undocking never loses the workspace you're on |
-| M9 Hardening → v1.0 | Recreated windows, native fullscreen, sleep/wake, layout restored after apps restart | Daily driver |
+| ✅ M9 Hardening → v1.0 | Windows back in their places after minimize, hide, full screen, recreation and app restarts (slot memory, §3.6); full-screen Spaces left alone; sleep and wake; Open at Login | Daily driver |
 | After v1 | Trackpad scrolling, tabbed columns, configured sizes and minimum heights, edge masks, overview, dimming, minimap, IPC/CLI, animated workspace switch, GUI settings | |
 
 ---
@@ -638,3 +643,5 @@ None right now.
 - *0.9.2 (2026-09-29): phantom columns fixed. Windows join only when on screen (§3.6); app quits are also caught through each app's `isTerminated`, rescans that get no answer, and a per-minute sweep of windows the window server no longer has. Found when Phone, launched in the background, left an empty column.*
 - *0.10 (2026-09-30): M7 becomes centring and presentation (§3.12), asked for while dog-fooding: ⌥C centres the focused column and scrolls back, ⌥V shows the focused window alone. Presentation replaces the planned ⌥↩ maximise.*
 - *0.11 (2026-09-30): several displays at once (D9 changed, §3.11): workspaces belong to no display; ⌥N shows a hidden workspace on the focused display or goes to the one showing it; ⌥D focuses the next display and ⌥⇧D moves the workspace there; a display change never hides the workspace you're on, and a display that comes back takes back its workspace; parking avoids other displays; the clock runs on the fastest display. M8 becomes Multiple displays.*
+- *0.12 (2026-09-30): M9 hardening: windows go back to their places after minimize, hide, full screen, being recreated, or their app restarting, including across reboots (§3.6); a window Accessibility doesn't list is gone only if the window server doesn't have it; apps' hidden windows leave and come back; sleep and wake; Open at Login in the menu.*
+- *1.0 (2026-09-30): M9 done, and exowm 1.0. Tabbed columns, trackpad scrolling and the rest of §11's "After v1" list come next.*
