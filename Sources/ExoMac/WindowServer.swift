@@ -28,6 +28,12 @@ public enum WindowServer {
         return windows
     }
 
+    /// The windows on screen now, in one quick call: on the current Space of each display (parked ones count).
+    public static func onScreenWindowNumbers() -> Set<UInt32> {
+        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        return Set(info.compactMap { ($0[kCGWindowNumber as String] as? Int).map(UInt32.init) })
+    }
+
     /// One window, or `nil` if it doesn't exist.
     public static func window(_ number: UInt32) -> ServerWindow? {
         let info = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(number)) as? [[String: Any]]

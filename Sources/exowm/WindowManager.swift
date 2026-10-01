@@ -137,6 +137,7 @@ final class WindowManager {
     /// When exowm last switched workspaces itself: focus reports right after it are echoes.
     private var lastSwitch: ContinuousClock.Instant?
     private var rescanTimer: Timer?
+    private var screenWatch: Timer?
 
     /// Moves reported this soon after exowm's own write are echoes of it (DESIGN.md §6.5).
     private static let echoWindow: Duration = .milliseconds(800)
@@ -151,6 +152,7 @@ final class WindowManager {
         accessibility.onEvent = { [weak self] event in self?.handle(event) }
         accessibility.start()
         startRescanTimer()
+        startWatchingTheScreen()
         updateBlocker()
         updateManagement()
     }
@@ -1012,6 +1014,9 @@ final class WindowManager {
         case let .appeared(window):
             admit(window)
         case let .disappeared(window):
+            if workspaces.index(of: window) != nil {
+                Log.windows.info("\(window, privacy: .public) closed (Accessibility said so)")
+            }
             windowDisappeared(window)
         case let .minimized(window):
             remove(window, rememberingHome: true)
@@ -1175,12 +1180,14 @@ final class WindowManager {
         for window in workspaces.tiledWindows + workspaces.floating.keys where window.pid == pid && !listed.contains(window) {
             guard !existing.isEmpty else { continue }
             guard let server = existing[window.number] else {
+                Log.windows.info("\(window, privacy: .public) gone (a rescan didn't find it)")
                 remove(window)
                 continue
             }
             // Still there, so not closed. On another Space (a full-screen one, say) it stays; hidden by
             // its app while the rest shows, it leaves, and comes back to its place (DESIGN.md §3.6).
             if !server.isOnScreen, managedSpaceIsShowing(except: window, existing: existing) {
+                Log.windows.info("\(window, privacy: .public) hidden by its app (a rescan found it off screen)")
                 remove(window, rememberingHome: true)
             }
         }
@@ -1365,6 +1372,33 @@ final class WindowManager {
             if workspaces.index(of: window) == workspaces.active { strip[window] = frame }
             targets[window] = nil
             relayout()
+        }
+    }
+
+    /// Accessibility only reports a window destroyed once its app frees it, which can be seconds later,
+    /// or never. The window server knows at once that the window left the screen, so it's asked
+    /// several times a second, in a few milliseconds each (DESIGN.md §3.6).
+    private func startWatchingTheScreen() {
+        screenWatch = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkWindowsOnScreen() }
+        }
+        // Lets macOS group the wake-ups with others, for the battery's sake.
+        screenWatch?.tolerance = 0.1
+    }
+
+    /// A managed window that left the screen was closed or hidden by its app: its column goes, and
+    /// its place is remembered in case it comes back. Not while displays are changing, nor on a display
+    /// showing another Space (a full-screen one, say).
+    private func checkWindowsOnScreen() {
+        guard isManaging, displayChange == nil else { return }
+        let onScreen = WindowServer.onScreenWindowNumbers()
+        guard !onScreen.isEmpty else { return }
+        let missing = (workspaces.tiledWindows + workspaces.floating.keys).filter { !onScreen.contains($0.number) }
+        guard !missing.isEmpty else { return }
+        let existing = WindowServer.windows()
+        for window in missing where existing[window.number] == nil || managedSpaceIsShowing(except: window, existing: existing) {
+            Log.windows.info("\(window, privacy: .public) left the screen")
+            windowDisappeared(window)
         }
     }
 

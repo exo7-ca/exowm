@@ -131,7 +131,7 @@ These are checked after every state change in debug builds; a violation is a bug
 |---|---|
 | New window | If eligible and no rule says otherwise: new column right of the selected column, at the default width, focused and scrolled into view. A rule can send it to another workspace, where it is parked. |
 | Eligibility | See *Which windows exowm manages* below. |
-| Close | The window leaves its column, an empty column is removed, and the strip closes the gap. |
+| Close | The window leaves its column, an empty column is removed, and the strip closes the gap. Accessibility only reports a window destroyed once its app frees it, seconds later or never, so exowm also asks the window server which windows are on screen several times a second: a window that leaves the screen goes within half a second. |
 | Minimise | The window leaves the strip, and exowm remembers its place (its column's other windows and its spot among them, and the windows either side). When restored, it goes back there on its own workspace, and that workspace is shown: into its old column if one of its windows is still there and it has room, else between its old neighbours, else as a new column. |
 | App hidden (⌘H) | Its windows leave the layout, their places noted together so they come back in order; unhiding puts them back there. |
 | Native fullscreen | Left to macOS (the window lives on its own Space). It leaves the strip, and goes back to its place on exit. A window as big as a whole display, an app's own full screen, is left alone the same way. While a full-screen Space shows, windows Accessibility doesn't list stay (it only lists the current Space's). |
