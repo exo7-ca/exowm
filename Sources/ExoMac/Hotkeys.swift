@@ -51,6 +51,12 @@ public final class HotkeyCenter {
     /// Returns false when macOS refuses the combination, for example because another app holds it.
     @discardableResult
     public func register(_ combo: KeyCombo, action: @escaping @MainActor () -> Void) -> Bool {
+        add(combo, action: action) != nil
+    }
+
+    /// Like `register`, returning an ID that `remove` takes: for keys that only work for a moment,
+    /// like Esc while the switcher is open.
+    public func add(_ combo: KeyCombo, action: @escaping @MainActor () -> Void) -> UInt32? {
         installHandlerIfNeeded()
         let id = nextID
         nextID += 1
@@ -59,9 +65,13 @@ public final class HotkeyCenter {
             combo.keyCode, combo.modifiers, EventHotKeyID(signature: Self.signature, id: id),
             GetApplicationEventTarget(), 0, &ref
         )
-        guard status == noErr else { return false }
+        guard status == noErr else { return nil }
         hotkeys[id] = (ref, action)
-        return true
+        return id
+    }
+
+    public func remove(_ id: UInt32) {
+        if let ref = hotkeys.removeValue(forKey: id)?.ref { UnregisterEventHotKey(ref) }
     }
 
     public func unregisterAll() {

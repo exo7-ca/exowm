@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** 1.0 · 2026-09-30 · living document · M0–M9 done: exowm 1.0
+> **Status:** 1.1 · 2026-09-30 · living document · M0–M9 done, plus the ⌥W switcher
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -223,6 +223,16 @@ Added on 2026-09-30 from dog-fooding. Both are moments, not layout: the window n
   - With a floating window focused, ⌥V beeps.
   - Hidden windows leave their 1-pt slivers at the screen edges (§7).
 
+
+### 3.13 Workspace switcher
+
+Added after 1.0 (2026-09-30). ⌥W shows every workspace at a glance, like ⌘-Tab does apps.
+
+- **Hold-and-release:** hold ⌥ and tap W: a row of cards appears in the middle of the focused display, one per workspace the keys offer. The workspace shown before this one is picked, so a quick tap and release goes back and forth. More taps of W (⇧W goes back) or ⌥← / ⌥→ move along; letting go of ⌥ switches. ⌥1–9 goes straight to a workspace, Esc cancels, Return switches, and a click on a card switches to it.
+- **Cards are miniatures**, drawn from exowm's own layout rather than screenshots: each workspace's columns at their proportions, stacks split the same way, each window as its app's icon, and the part of a long strip that's on screen outlined. Underneath: the number and label, and "here", the display showing it, "empty", or how many windows it has. Screenshots would need the Screen Recording permission, which macOS asks about again every so often, and parked windows mostly stop drawing, so they'd be stale.
+- Picking a workspace on another display goes there, like ⌥N (§3.11).
+- The switcher never takes keyboard focus from the window in use: exowm's own keys drive it, and it notices ⌥ being let go by watching the modifier keys.
+
 ---
 
 ## 4. Commands and default keys
@@ -253,6 +263,7 @@ The defaults copy today's OmniWM bindings (muscle memory), plus ChainYourMac-sty
 | Focus next display | ⌥D | On its workspace's selected window (§3.11) |
 | Move workspace to next display | ⌥⇧D | The two displays swap workspaces; focus goes along |
 | Send window to next display | — | Focus follows it |
+| Workspace switcher | ⌥W (⌥⇧W backwards) | Hold ⌥, tap to move on, let go to switch (§3.13) |
 | Toggle tabbed | ⌥T | v2 |
 | Toggle floating | — | |
 | Raise floating windows | ⌥⇧R | |
@@ -645,3 +656,4 @@ None right now.
 - *0.11 (2026-09-30): several displays at once (D9 changed, §3.11): workspaces belong to no display; ⌥N shows a hidden workspace on the focused display or goes to the one showing it; ⌥D focuses the next display and ⌥⇧D moves the workspace there; a display change never hides the workspace you're on, and a display that comes back takes back its workspace; parking avoids other displays; the clock runs on the fastest display. M8 becomes Multiple displays.*
 - *0.12 (2026-09-30): M9 hardening: windows go back to their places after minimize, hide, full screen, being recreated, or their app restarting, including across reboots (§3.6); a window Accessibility doesn't list is gone only if the window server doesn't have it; apps' hidden windows leave and come back; sleep and wake; Open at Login in the menu.*
 - *1.0 (2026-09-30): M9 done, and exowm 1.0. Tabbed columns, trackpad scrolling and the rest of §11's "After v1" list come next.*
+- *1.1 (2026-09-30): the ⌥W workspace switcher (§3.13), with miniatures and hold-and-release.*

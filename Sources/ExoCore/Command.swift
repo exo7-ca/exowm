@@ -31,6 +31,8 @@ public enum Command: Hashable, Sendable {
     case sendToNextDisplay
     /// Move the focused workspace to the next display, which gets this display's workspace in return.
     case moveWorkspaceToNextDisplay
+    /// Open the workspace switcher, or move along its cards (DESIGN.md §3.13).
+    case switcher(forward: Bool)
 
     /// Whether a presentation keeps running through this command: only its own toggle, switching
     /// workspaces and focusing another display do. Any other command ends it first, then does its job
@@ -38,7 +40,7 @@ public enum Command: Hashable, Sendable {
     public var keepsPresentation: Bool {
         switch self {
         case .togglePresentation, .switchWorkspace, .workspaceBackAndForth, .nextWorkspace, .previousWorkspace,
-             .focusNextDisplay, .moveWorkspaceToNextDisplay: true
+             .focusNextDisplay, .moveWorkspaceToNextDisplay, .switcher: true
         default: false
         }
     }
@@ -63,6 +65,8 @@ public enum CommandCatalog {
             Entry(name: "send.\($0)", command: .sendToWorkspace($0 - 1), defaultKey: "opt+shift+\($0)", summary: "send the window to workspace \($0)")
         } + [
             Entry(name: "workspace.back-and-forth", command: .workspaceBackAndForth, defaultKey: "ctrl+opt+tab", summary: "the workspace shown before this one"),
+            Entry(name: "workspace.switcher", command: .switcher(forward: true), defaultKey: "opt+w", summary: "every workspace at a glance: hold the modifier, tap to move on, let go to switch"),
+            Entry(name: "workspace.switcher-back", command: .switcher(forward: false), defaultKey: "opt+shift+w", summary: "the switcher, moving back"),
             Entry(name: "workspace.next", command: .nextWorkspace, defaultKey: "opt+cmd+right", summary: "the next workspace"),
             Entry(name: "workspace.previous", command: .previousWorkspace, defaultKey: nil, summary: "the previous workspace"),
             Entry(name: "display.next", command: .focusNextDisplay, defaultKey: "opt+d", summary: "focus the next display"),

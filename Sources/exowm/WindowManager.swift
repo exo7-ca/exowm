@@ -2,6 +2,7 @@
 // Copyright (C) 2026 JF Boily
 
 import AppKit
+import Carbon.HIToolbox
 import ExoCore
 import ExoMac
 
@@ -59,6 +60,14 @@ final class WindowManager {
     private lazy var clock = DisplayClock { [weak self] time in self?.tick(time) }
     /// The ring around the focused window (DESIGN.md §6.7).
     private let border = FocusBorder()
+    /// The ⌥W workspace switcher (DESIGN.md §3.13), and the card picked while it's open.
+    private let switcher = SwitcherPanel()
+    private var switcherSelection: Int?
+    /// The modifiers held to open the switcher: letting go of them switches.
+    private var switcherHold: CGEventFlags = []
+    private var switcherWatch: Timer?
+    /// Esc and Return, which only work while the switcher is open.
+    private var switcherKeys: [UInt32] = []
     private var isBorderUpdateScheduled = false
 
     private var workspaces = Workspaces()
@@ -150,6 +159,7 @@ final class WindowManager {
     /// Call once the Accessibility permission is granted.
     func start() {
         accessibility.onEvent = { [weak self] event in self?.handle(event) }
+        switcher.onChoose = { [weak self] index in self?.chooseInSwitcher(index) }
         accessibility.start()
         startRescanTimer()
         startWatchingTheScreen()
@@ -302,6 +312,7 @@ final class WindowManager {
     private func stopManaging(completion: @escaping @Sendable @MainActor () -> Void) {
         stateStore.saveNow(savedState)
         isManaging = false
+        closeSwitcher()
         hotkeys.unregisterAll()
         border.hide()
         finishAnimations()
@@ -406,6 +417,7 @@ final class WindowManager {
     /// and the one you're on stays in front of you (DESIGN.md §3.11).
     private func displaysChanged() {
         displayChange = nil
+        closeSwitcher()
         screens = ScreenGeometry.screens()
         guard isManaging, !screens.isEmpty else { return }
         assignDisplays()
@@ -494,15 +506,33 @@ final class WindowManager {
 
     private func registerHotkeys() {
         for (binding, command) in keyBindings {
-            let registered = hotkeys.register(KeyCombo(binding)) { [weak self] in self?.perform(command) }
+            let registered = hotkeys.register(KeyCombo(binding)) { [weak self] in self?.perform(command, key: binding) }
             if !registered {
                 Log.app.error("couldn't register \(binding.description, privacy: .public); another app may hold it")
             }
         }
     }
 
-    private func perform(_ command: Command) {
+    /// `key`: the key that asked for it, if one did.
+    private func perform(_ command: Command, key: KeyBinding? = nil) {
         guard isManaging else { return }
+        // While the switcher is open, its keys and the arrows move along the cards, a digit goes
+        // straight to that workspace, and anything else closes it first (DESIGN.md §3.13).
+        if switcherSelection != nil {
+            switch command {
+            case let .switcher(forward):
+                moveInSwitcher(by: forward ? 1 : -1)
+                return
+            case .focus(.left):
+                moveInSwitcher(by: -1)
+                return
+            case .focus(.right):
+                moveInSwitcher(by: 1)
+                return
+            default:
+                closeSwitcher()
+            }
+        }
         // Any other key ends a presentation first, then does its job (DESIGN.md §3.12).
         let endsPresentation = workspace.presented != nil && !command.keepsPresentation
         if endsPresentation { workspace.endPresentation() }
@@ -563,7 +593,113 @@ final class WindowManager {
             sendFocusedWindowToNextDisplay()
         case .moveWorkspaceToNextDisplay:
             moveWorkspaceToNextDisplay()
+        case let .switcher(forward):
+            openSwitcher(forward: forward, key: key)
         }
+    }
+
+    // MARK: Switcher
+
+    /// Opens the switcher on the focused display, with the workspace shown before this one picked, so a
+    /// quick tap and release goes back and forth (DESIGN.md §3.13). It stays open while `key`'s
+    /// modifiers are held (shift aside, which only moves back); letting go switches.
+    private func openSwitcher(forward: Bool, key: KeyBinding?) {
+        let count = workspaceCount
+        guard count > 1, let screen = screen(showing: workspaces.active) ?? mainScreen else { return }
+        let previous = workspaces.previous.flatMap { $0 < count && $0 != workspaces.active ? $0 : nil }
+        let selection = previous ?? (workspaces.active + (forward ? 1 : count - 1)) % count
+        switcherSelection = selection
+        let colour = border.settings.color
+        switcher.show(
+            switcherCards(), selected: selection, icons: appIcons(),
+            accent: NSColor(srgbRed: colour.red, green: colour.green, blue: colour.blue, alpha: 1),
+            in: ScreenGeometry.appKitFrame(screen.visibleFrame)
+        )
+        let held = key?.modifiers.subtracting(.shift) ?? []
+        switcherHold = Self.eventFlags(held)
+        if !held.isEmpty {
+            switcherWatch = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.watchSwitcherModifiers() }
+            }
+        }
+        // Esc cancels and Return switches, with or without the held modifiers.
+        let carbon = key.map { Int(KeyCombo($0).modifiers) & ~shiftKey } ?? 0
+        for modifiers in Set([0, carbon]) {
+            switcherKeys += [
+                hotkeys.add(KeyCombo(kVK_Escape, modifiers)) { [weak self] in self?.closeSwitcher() },
+                hotkeys.add(KeyCombo(kVK_Return, modifiers)) { [weak self] in self?.chooseInSwitcher() },
+            ].compactMap { $0 }
+        }
+    }
+
+    private func moveInSwitcher(by step: Int) {
+        guard let selection = switcherSelection else { return }
+        let count = workspaceCount
+        let next = ((selection + step) % count + count) % count
+        switcherSelection = next
+        switcher.select(next)
+    }
+
+    /// Switches to the card picked, or to `index` (a click).
+    private func chooseInSwitcher(_ index: Int? = nil) {
+        guard let selection = index ?? switcherSelection else { return }
+        closeSwitcher()
+        if selection != workspaces.active { switchWorkspace(to: selection) }
+    }
+
+    private func closeSwitcher() {
+        switcherSelection = nil
+        switcherHold = []
+        switcherWatch?.invalidate()
+        switcherWatch = nil
+        switcherKeys.forEach(hotkeys.remove)
+        switcherKeys = []
+        switcher.hide()
+    }
+
+    /// Letting go of the modifiers that opened the switcher switches, like ⌘-Tab.
+    private func watchSwitcherModifiers() {
+        guard switcherSelection != nil else { return }
+        if !CGEventSource.flagsState(.combinedSessionState).contains(switcherHold) { chooseInSwitcher() }
+    }
+
+    private static func eventFlags(_ modifiers: KeyBinding.Modifiers) -> CGEventFlags {
+        var flags: CGEventFlags = []
+        if modifiers.contains(.control) { flags.insert(.maskControl) }
+        if modifiers.contains(.option) { flags.insert(.maskAlternate) }
+        if modifiers.contains(.shift) { flags.insert(.maskShift) }
+        if modifiers.contains(.command) { flags.insert(.maskCommand) }
+        return flags
+    }
+
+    /// One card per workspace the keys offer: its miniature on the display it's on (or the main one),
+    /// its number and label, and where it is or what's in it.
+    private func switcherCards() -> [SwitcherCard] {
+        (0 ..< min(workspaceCount, workspaces.spaces.count)).map { index in
+            let space = workspaces.spaces[index]
+            let area = (screen(showing: index) ?? mainScreen)?.visibleFrame ?? .zero
+            let count = space.windows.count + workspaces.floating.values.filter { $0 == index }.count
+            let status: String
+            if index == workspaces.active {
+                status = "here"
+            } else if let display = workspaces.display(showing: index), let screen = screens.first(where: { $0.id == display }) {
+                status = screen.name
+            } else {
+                status = count == 0 ? "empty" : "\(count) window\(count == 1 ? "" : "s")"
+            }
+            return SwitcherCard(
+                index: index, title: workspaceLabels[index].map { "\(index + 1)  \($0)" } ?? "\(index + 1)", status: status,
+                miniature: Miniature.of(space, area: area, settings: settings, minimumWidths: minimumWidths), isEmpty: count == 0
+            )
+        }
+    }
+
+    private func appIcons() -> [pid_t: NSImage] {
+        var icons: [pid_t: NSImage] = [:]
+        for window in workspaces.tiledWindows where icons[window.pid] == nil {
+            icons[window.pid] = NSRunningApplication(processIdentifier: window.pid)?.icon
+        }
+        return icons
     }
 
     /// The moved window keeps focus, so only the layout changes. A full column says no: the border

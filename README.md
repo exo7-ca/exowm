@@ -2,7 +2,7 @@
 
 A personal scrolling window manager for macOS. Windows live on an endless strip of columns, each holding 1–3 windows. [DESIGN.md](DESIGN.md) has the full design.
 
-**Status: 1.0.** exowm lays out windows as a scrolling strip of columns, each holding 1–3 windows, on nine workspaces shared by all your displays. Windows glide into place on springs, and a ring marks the focused window.
+**Status: 1.1.** exowm lays out windows as a scrolling strip of columns, each holding 1–3 windows, on nine workspaces shared by all your displays. Windows glide into place on springs, and a ring marks the focused window.
 
 | Key | Action |
 |---|---|
@@ -26,6 +26,7 @@ A personal scrolling window manager for macOS. Windows live on an endless strip 
 | ⌥⌘→ | Next workspace |
 | ⌥D | Focus the next display |
 | ⌥⇧D | Move the workspace to the next display (the two swap) |
+| ⌥W | Workspace switcher: hold ⌥, tap W to move on (⇧W back), let go to switch |
 
 A column holds at most 3 windows; stacking into a full one makes the focus ring blink. Scrolling, moving, stacking and resizing glide, in about a third of a second; switching workspaces is instant. `[animation]` in the config tunes the springs or turns them off, and so does macOS's Reduce Motion setting. `[border]` sets the ring's width and colour, or turns it off. The menu-bar item shows the current workspace (a label from the config, or its number) and switches workspaces from its menu; focusing a window on another workspace, by clicking it or with ⌘-Tab, switches there. With several displays, each shows one workspace: ⌥1–9 brings a hidden workspace to the display you're on, or takes you to the display already showing it.
 
