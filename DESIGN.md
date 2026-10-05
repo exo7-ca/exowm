@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** 1.1 · 2026-09-30 · living document · M0–M9 done, plus the ⌥W switcher
+> **Status:** 1.1.1 · 2026-10-05 · living document · M0–M9 done, plus the ⌥W switcher
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -149,7 +149,7 @@ These are checked after every state change in debug builds; a violation is a bug
 2. **Not role `AXWindow`, minimised, or in native fullscreen: ignored.**
 3. **Owned by an app without a Dock icon: ignored.** Examples: Notification Centre, menu-bar utilities, other window managers' overlays.
 4. **Not on screen: ignored until it is.** An app can make a window it never shows (Phone, launched in the background, did), which would otherwise be an empty column. A new window that isn't showing yet is looked at again for about a second. A window already managed that a rescan finds off screen stays if its display is showing another Space (a full-screen one, say); if the rest of its display shows, its app hid it, and it leaves remembering its place. Parked windows count as on screen.
-5. **Not subrole `AXStandardWindow`, or not resizable: floats.** Examples: dialogs, panels, fixed-size windows.
+5. **Not subrole `AXStandardWindow`, or not resizable: floats.** Examples: dialogs, panels, fixed-size windows. Some apps describe their windows the wrong way round, so what a window can do settles it: a "dialog" that can go full screen is a main window, and a "standard window" that can neither go full screen nor minimize is a dialog. JetBrains IDEs do both: IntelliJ's main windows say AXDialog, and its Run/Debug Configurations dialog says AXStandardWindow (2026-10-05).
 6. **Everything else is tiled.** Rules (M3) can override any of this.
 
 ### 3.7 Stack, pop and move
@@ -657,3 +657,4 @@ None right now.
 - *0.12 (2026-09-30): M9 hardening: windows go back to their places after minimize, hide, full screen, being recreated, or their app restarting, including across reboots (§3.6); a window Accessibility doesn't list is gone only if the window server doesn't have it; apps' hidden windows leave and come back; sleep and wake; Open at Login in the menu.*
 - *1.0 (2026-09-30): M9 done, and exowm 1.0. Tabbed columns, trackpad scrolling and the rest of §11's "After v1" list come next.*
 - *1.1 (2026-09-30): the ⌥W workspace switcher (§3.13), with miniatures and hold-and-release.*
+- *1.1.1 (2026-10-05): windows are classed by what they can do when their type is wrong (JetBrains IDEs); the window list shows each window's Accessibility role, subrole, modality, minimize and full screen, and SIGUSR1 writes it.*

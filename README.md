@@ -2,7 +2,7 @@
 
 A personal scrolling window manager for macOS. Windows live on an endless strip of columns, each holding 1–3 windows. [DESIGN.md](DESIGN.md) has the full design.
 
-**Status: 1.1.** exowm lays out windows as a scrolling strip of columns, each holding 1–3 windows, on nine workspaces shared by all your displays. Windows glide into place on springs, and a ring marks the focused window.
+**Status: 1.1.1.** exowm lays out windows as a scrolling strip of columns, each holding 1–3 windows, on nine workspaces shared by all your displays. Windows glide into place on springs, and a ring marks the focused window.
 
 | Key | Action |
 |---|---|
@@ -48,7 +48,7 @@ make release # build an optimized, signed "exowm.app" and zip it for another Mac
 
 On first launch, macOS asks for Accessibility access: turn on **exowm Dev** in System Settings → Privacy & Security → Accessibility. The permission survives rebuilds because `make run` signs the app with your Apple Development certificate. Set `EXOWM_SIGNING_IDENTITY` to use another identity.
 
-The menu-bar item shows the permission status, how many windows exowm manages, and any other window managers that are running. **List Windows** writes the full list to `~/.local/state/exowm-dev/windows.txt`, with each window's bundle ID (for rules) and what exowm would do with it.
+The menu-bar item shows the permission status, how many windows exowm manages, and any other window managers that are running. **List Windows** writes the full list to `~/.local/state/exowm-dev/windows.txt`, with each window's bundle ID and Accessibility role and subrole (for rules), and what exowm would do with it. `pkill -USR1 -f exowm` writes it too.
 
 If the permission ever looks granted but exowm says it isn't (for example after changing the signing identity), remove **exowm Dev** from the Accessibility list and add it again, or run `tccutil reset Accessibility com.jfboily.exowm.dev`.
 

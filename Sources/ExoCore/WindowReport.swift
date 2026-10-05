@@ -52,16 +52,27 @@ public enum WindowReport {
             "exowm window list, \(date.formatted(.iso8601)): \(counts.total) windows "
                 + "(\(counts.tile) tile, \(counts.float) float, \(counts.ignore) ignore), read in \(elapsedMilliseconds) ms",
             column("WHAT", 30) + column("ID", 8) + column("APP", 20) + column("BUNDLE ID", bundleWidth)
-                + column("TITLE", 42) + "FRAME",
+                + column("TITLE", 42) + column("FRAME", 22) + "ACCESSIBILITY",
         ]
         for row in rows {
             lines.append(
                 column(row.disposition.label, 30) + column(String(row.window.windowID), 8)
                     + column(row.window.appName, 20) + column(bundleID(of: row.window), bundleWidth)
-                    + column(row.window.title, 42) + describe(row.window.frame)
+                    + column(row.window.title, 42) + column(describe(row.window.frame), 22) + accessibility(of: row.window)
             )
         }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// What the app says the window is: role/subrole, and whether it's modal or fixed in size. Rules
+    /// can match the role and subrole.
+    private static func accessibility(of window: WindowSnapshot) -> String {
+        var parts = ["\(window.role ?? "-")/\(window.subrole ?? "-")"]
+        if window.isModal { parts.append("modal") }
+        if !window.canMinimize { parts.append("no minimize") }
+        if !window.canGoFullscreen { parts.append("no full screen") }
+        if !window.isResizable { parts.append("fixed size") }
+        return parts.joined(separator: ", ")
     }
 
     private static func bundleID(of window: WindowSnapshot) -> String {

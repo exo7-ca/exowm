@@ -11,12 +11,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let windowManager = WindowManager()
     private let configStore = ConfigStore()
     private var terminationSignal: DispatchSourceSignal?
+    private var listSignal: DispatchSourceSignal?
     private var isTerminating = false
     private var hasRepliedToTermination = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.app.notice("\(AppInfo.name, privacy: .public) \(AppInfo.version, privacy: .public) starting")
         installTerminationHandler()
+        installListHandler()
         statusMenu.onListWindows = { [weak self] in self?.listWindows() }
         statusMenu.onTogglePause = { [weak self] in self?.togglePause() }
         statusMenu.onMenuWillOpen = { [weak self] in self?.refreshStatus() }
@@ -148,6 +150,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             Log.windows.error("couldn't save the window list: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    /// SIGUSR1 writes the window list, like List Windows in the menu: `pkill -USR1 -f exowm`.
+    private func installListHandler() {
+        signal(SIGUSR1, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.listWindows() }
+        }
+        source.resume()
+        listSignal = source
     }
 
     /// `kill` and `pkill` send SIGTERM. Treat it like Quit, so parked windows get moved back on screen.

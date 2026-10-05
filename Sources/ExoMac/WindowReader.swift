@@ -39,7 +39,10 @@ enum WindowReader {
             isMinimized: element.bool(kAXMinimizedAttribute) ?? false,
             isFullscreen: element.bool("AXFullScreen") ?? false,
             level: server?.level,
-            isOnScreen: server?.isOnScreen ?? false
+            isOnScreen: server?.isOnScreen ?? false,
+            isModal: element.bool(kAXModalAttribute) ?? false,
+            canMinimize: element.element(kAXMinimizeButtonAttribute).map { $0.bool(kAXEnabledAttribute) ?? true } ?? false,
+            canGoFullscreen: element.isSettable("AXFullScreen")
         )
     }
 }

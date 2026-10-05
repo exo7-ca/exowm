@@ -18,6 +18,7 @@ public enum WindowDisposition: Sendable, Equatable {
         case backgroundApp = "background app"
         case notOnScreen = "not on screen"
         case notStandard = "not a standard window"
+        case dialogLike = "no full screen or minimize, like a dialog"
         case notResizable = "not resizable"
         case rule = "a rule"
     }
@@ -43,7 +44,12 @@ public enum Eligibility {
         if window.isFullscreen { return .ignore(.fullscreen) }
         guard window.appIsRegular else { return .ignore(.backgroundApp) }
         guard window.isOnScreen else { return .ignore(.notOnScreen) }
-        guard window.subrole == "AXStandardWindow" else { return .float(.notStandard) }
+        // Some apps describe their windows the wrong way round: JetBrains IDEs call their main
+        // windows dialogs, and their dialogs standard windows. What a window can do settles it: main
+        // windows go full screen, dialogs neither go full screen nor minimize.
+        let isMainWindowCalledADialog = window.subrole == "AXDialog" && window.canGoFullscreen
+        guard window.subrole == "AXStandardWindow" || isMainWindowCalledADialog else { return .float(.notStandard) }
+        if !window.canGoFullscreen, !window.canMinimize { return .float(.dialogLike) }
         guard window.isResizable else { return .float(.notResizable) }
         return .tile
     }

@@ -26,6 +26,12 @@ public struct WindowSnapshot: Sendable, Equatable {
     /// screen, just at its edge. Minimized windows, hidden apps' windows and windows an app made but
     /// never showed don't.
     public var isOnScreen: Bool
+    /// Accessibility's AXModal: a dialog that blocks its app until it's closed.
+    public var isModal: Bool
+    /// Has a minimize button that works: main and document windows do, dialogs mostly don't.
+    public var canMinimize: Bool
+    /// Can go into native full screen: main windows can, dialogs can't.
+    public var canGoFullscreen: Bool
 
     public init(
         windowID: UInt32,
@@ -41,7 +47,10 @@ public struct WindowSnapshot: Sendable, Equatable {
         isMinimized: Bool,
         isFullscreen: Bool,
         level: Int? = 0,
-        isOnScreen: Bool = true
+        isOnScreen: Bool = true,
+        isModal: Bool = false,
+        canMinimize: Bool = true,
+        canGoFullscreen: Bool = true
     ) {
         self.windowID = windowID
         self.pid = pid
@@ -57,6 +66,9 @@ public struct WindowSnapshot: Sendable, Equatable {
         self.isFullscreen = isFullscreen
         self.level = level
         self.isOnScreen = isOnScreen
+        self.isModal = isModal
+        self.canMinimize = canMinimize
+        self.canGoFullscreen = canGoFullscreen
     }
 
     public var id: WindowID { WindowID(pid: pid, number: windowID) }

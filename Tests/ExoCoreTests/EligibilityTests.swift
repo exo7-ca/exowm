@@ -55,6 +55,21 @@ struct EligibilityTests {
         #expect(Eligibility.classify(makeWindow(isMinimized: true, isOnScreen: false)) == .ignore(.minimized))
     }
 
+    @Test func aDialogThatCanGoFullScreenIsAMainWindow() {
+        // JetBrains IDEs describe their main windows as dialogs, and hide the minimize button.
+        #expect(Eligibility.classify(makeWindow(subrole: "AXDialog", canMinimize: false, canGoFullscreen: true)) == .tile)
+    }
+
+    @Test func aStandardWindowThatCanNeitherGoFullScreenNorMinimizeIsADialog() {
+        // JetBrains IDEs describe their dialogs, like Run/Debug Configurations, as standard windows.
+        let dialog = makeWindow(subrole: "AXStandardWindow", canMinimize: false, canGoFullscreen: false)
+        #expect(Eligibility.classify(dialog) == .float(.dialogLike))
+    }
+
+    @Test func aStandardWindowThatCanStillMinimizeIsTiled() {
+        #expect(Eligibility.classify(makeWindow(canMinimize: true, canGoFullscreen: false)) == .tile)
+    }
+
     @Test func minimizedDialogIsIgnoredRatherThanFloated() {
         #expect(Eligibility.classify(makeWindow(subrole: "AXDialog", isMinimized: true)) == .ignore(.minimized))
     }

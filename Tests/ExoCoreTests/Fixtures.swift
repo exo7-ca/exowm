@@ -16,7 +16,9 @@ func makeWindow(
     isMinimized: Bool = false,
     isFullscreen: Bool = false,
     level: Int? = 0,
-    isOnScreen: Bool = true
+    isOnScreen: Bool = true,
+    canMinimize: Bool = true,
+    canGoFullscreen: Bool? = nil
 ) -> WindowSnapshot {
     WindowSnapshot(
         windowID: id,
@@ -32,6 +34,9 @@ func makeWindow(
         isMinimized: isMinimized,
         isFullscreen: isFullscreen,
         level: level,
-        isOnScreen: isOnScreen
+        isOnScreen: isOnScreen,
+        canMinimize: canMinimize,
+        // Like real windows: standard ones can go full screen, dialogs and panels can't.
+        canGoFullscreen: canGoFullscreen ?? (subrole == "AXStandardWindow")
     )
 }
