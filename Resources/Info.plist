@@ -9,6 +9,8 @@
 	<string>__APP_NAME__</string>
 	<key>CFBundleExecutable</key>
 	<string>exowm</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>__BUNDLE_ID__</string>
 	<key>CFBundleInfoDictionaryVersion</key>

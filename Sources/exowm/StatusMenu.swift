@@ -189,8 +189,35 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         return item
     }
 
+    /// The app icon's three columns, or a symbol for when exowm isn't managing windows.
     private func updateSymbol() {
-        let name = !hasPermission ? "exclamationmark.triangle" : isPaused ? "pause.circle" : "rectangle.split.3x1"
-        statusItem.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: AppInfo.name)
+        if !hasPermission || isPaused {
+            let name = !hasPermission ? "exclamationmark.triangle" : "pause.circle"
+            statusItem.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: AppInfo.name)
+        } else {
+            statusItem.button?.image = Self.columns
+        }
     }
+
+    /// The app icon (Scripts/icon.swift) as a template for the menu bar, which tints it: one colour, so
+    /// shades stand for the icon's colours, the focused column in full.
+    private static let columns: NSImage = {
+        let width: CGFloat = 5, gap: CGFloat = 1.5, height: CGFloat = 14.5, half = (height - gap) / 2
+        let image = NSImage(size: NSSize(width: 3 * width + 2 * gap, height: height), flipped: false) { _ in
+            let blocks: [(NSRect, CGFloat)] = [
+                (NSRect(x: 0, y: 0, width: width, height: height), 1),
+                (NSRect(x: width + gap, y: half + gap, width: width, height: half), 0.75),
+                (NSRect(x: width + gap, y: 0, width: width, height: half), 0.4),
+                (NSRect(x: 2 * (width + gap), y: 0, width: width, height: height), 0.75),
+            ]
+            for (rect, alpha) in blocks {
+                NSColor.black.withAlphaComponent(alpha).setFill()
+                NSBezierPath(roundedRect: rect, xRadius: 1.2, yRadius: 1.2).fill()
+            }
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = AppInfo.name
+        return image
+    }()
 }

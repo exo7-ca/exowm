@@ -2,7 +2,7 @@
 
 A personal scrolling window manager for macOS. Windows live on an endless strip of columns, each holding 1–3 windows. [DESIGN.md](DESIGN.md) has the full design.
 
-**Status: 1.1.1.** exowm lays out windows as a scrolling strip of columns, each holding 1–3 windows, on nine workspaces shared by all your displays. Windows glide into place on springs, and a ring marks the focused window.
+**Status: 1.1.2.** exowm lays out windows as a scrolling strip of columns, each holding 1–3 windows, on nine workspaces shared by all your displays. Windows glide into place on springs, and a ring marks the focused window.
 
 | Key | Action |
 |---|---|
@@ -44,6 +44,7 @@ make run     # build, bundle "exowm Dev.app", sign it, install it in ~/Applicati
 make test    # run the ExoCore unit tests
 make logs    # stream exowm's log
 make release # build an optimized, signed "exowm.app" and zip it for another Mac
+make icon    # redraw Resources/AppIcon.icns from Scripts/icon.swift
 ```
 
 On first launch, macOS asks for Accessibility access: turn on **exowm Dev** in System Settings → Privacy & Security → Accessibility. The permission survives rebuilds because `make run` signs the app with your Apple Development certificate. Set `EXOWM_SIGNING_IDENTITY` to use another identity.
@@ -79,6 +80,7 @@ The first launch writes `~/.config/exowm/config.toml`. To bring your settings al
 | `Sources/exowm` | The menu-bar app and `WindowManager`, the controller that ties it together. |
 | `Scripts/dev.sh` | Builds, bundles, signs, installs and launches the dev app. |
 | `Scripts/release.sh` | Builds, bundles, signs and zips the release app (`make release`). |
+| `Scripts/icon.swift` | Draws the app icon; `make icon` turns it into `Resources/AppIcon.icns`. |
 
 ## Licence
 

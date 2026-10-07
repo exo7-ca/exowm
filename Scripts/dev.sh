@@ -30,8 +30,9 @@ xcrun swift build --package-path "$ROOT" --arch arm64
 BIN_DIR="$(xcrun swift build --package-path "$ROOT" --arch arm64 --show-bin-path)"
 
 rm -rf "$STAGED_APP"
-mkdir -p "$STAGED_APP/Contents/MacOS"
+mkdir -p "$STAGED_APP/Contents/MacOS" "$STAGED_APP/Contents/Resources"
 cp "$BIN_DIR/exowm" "$STAGED_APP/Contents/MacOS/exowm"
+cp "$ROOT/Resources/AppIcon.icns" "$STAGED_APP/Contents/Resources/AppIcon.icns"
 sed -e "s/__BUNDLE_ID__/$BUNDLE_ID/g" -e "s/__APP_NAME__/$APP_NAME/g" \
   "$ROOT/Resources/Info.plist" > "$STAGED_APP/Contents/Info.plist"
 

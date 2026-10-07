@@ -40,8 +40,9 @@ xcrun swift build --package-path "$ROOT" --configuration release --arch arm64
 BIN_DIR="$(xcrun swift build --package-path "$ROOT" --configuration release --arch arm64 --show-bin-path)"
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/exowm" "$APP/Contents/MacOS/exowm"
+cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 sed -e "s/__BUNDLE_ID__/$BUNDLE_ID/g" -e "s/__APP_NAME__/$APP_NAME/g" \
   "$ROOT/Resources/Info.plist" > "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy \

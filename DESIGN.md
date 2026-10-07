@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** 1.1.1 · 2026-10-05 · living document · M0–M9 done, plus the ⌥W switcher
+> **Status:** 1.1.2 · 2026-10-07 · living document · M0–M9 done, plus the ⌥W switcher
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -658,3 +658,4 @@ None right now.
 - *1.0 (2026-09-30): M9 done, and exowm 1.0. Tabbed columns, trackpad scrolling and the rest of §11's "After v1" list come next.*
 - *1.1 (2026-09-30): the ⌥W workspace switcher (§3.13), with miniatures and hold-and-release.*
 - *1.1.1 (2026-10-05): windows are classed by what they can do when their type is wrong (JetBrains IDEs); the window list shows each window's Accessibility role, subrole, modality, minimize and full screen, and SIGUSR1 writes it.*
+- *1.1.2 (2026-10-07): an app icon (three columns, the focused one blue, on light paper), drawn by Scripts/icon.swift, and the same columns in the menu bar.*
