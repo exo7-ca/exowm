@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** 1.1.2 · 2026-10-07 · living document · M0–M9 done, plus the ⌥W switcher
+> **Status:** 1.2 · 2026-10-22 · living document · M0–M9 done, plus the ⌥W switcher
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -46,9 +46,10 @@ It is built for one person and one setup first (§9), and may be open-sourced la
 | D6 | v1 extras | Animations, focus border | Chosen 2026-09-28; tabbed columns moved to v2 on 2026-09-29; trackpad scrolling comes after v1 |
 | D7 | Column size | 1–3 windows | The core idea |
 | D8 | Reuse | Own model, layout and Accessibility layer; copy standalone files from OmniWM | OmniWM's engine is tied into its event pipeline and too big to extract |
-| D9 | Displays | Several at once, in any arrangement; workspaces belong to no display (§3.11) | Changed on 2026-09-30: the laptop is now also used open, below an external monitor. Was: one at a time, clamshell when docked |
+| D9 | Displays | Several at once, in any arrangement (§3.11) | Changed on 2026-09-30: the laptop is now also used open, below an external monitor. Was: one at a time, clamshell when docked |
 | D10 | Details | Defaults accepted for Q1–Q14 (2026-09-28) | See §13 |
 | D11 | Minimum window sizes | v1 learns minimum widths automatically: a column is never narrower than its windows. Configured sizes and minimum heights are v2 | Apps that refused a narrow preset overlapped their neighbours in M1 testing (2026-09-28) |
+| D12 | Workspaces and displays | Each display has its own range of workspaces, shared out left to right (§3.11) | Changed on 2026-10-22: apps belong on a given display (the editor on the left, the browser on the right). Was: workspaces belonged to no display and moved between them with ⌥⇧D |
 
 ---
 
@@ -193,18 +194,18 @@ Moved to v2 on 2026-09-29, to finish the rest of v1 first. The design stays here
 
 ### 3.11 Displays
 
-Changed on 2026-09-30 (D9): several displays at once, in any arrangement, like the laptop open below an external monitor, or the LG alone with the lid closed. There is nothing to configure.
+Changed on 2026-09-30 (D9): several displays at once, in any arrangement, like the laptop open below an external monitor, or the LG alone with the lid closed. Changed again on 2026-10-22 (D12): each display has its own workspaces, so an app with its own workspace always comes back on the same display (the editor on the left, the browser on the right). There is nothing to configure.
 
-- **Workspaces belong to no display.** Each display shows one of the nine. The display holding the focused window is the *focused display*: keys act on its workspace, and new windows join it.
-- **⌥1–9:** a hidden workspace appears on the focused display. A workspace already on another display is where focus goes; nothing moves.
-- **⌥D** focuses the next display, left to right then top to bottom, on its workspace's selected window. **⌥⇧D** moves the workspace you're on to the next display: the two displays swap workspaces, nothing hides, and focus goes along. Moving onto a display showing an empty workspace leaves this display the next workspace that has windows (after the one moved, wrapping), rather than an empty one. Windows jump rather than glide, which would cross both displays. Sending just the focused window to the next display (focus follows) is a command without a default key. (⌥\` was the first idea, but AltTab's "windows of this app" switcher takes it.)
+- **Each display has its own range of workspaces.** The workspaces the keys offer are shared out in order, left to right then top to bottom: with two displays, the left one has 1–4 and the right one 5–9; with three, 1–3, 4–6 and 7–9. The last display takes the spare one, and any workspaces beyond the keys'. Alone, a display has them all. Each display shows one of its own. The display holding the focused window is the *focused display*: keys act on its workspace, and new windows join it.
+- **⌥1–9:** the workspace shows on its own display, replacing that display's workspace, and focus goes there. Sending a window to a workspace (⌥⇧1–9) sends it to that workspace's display.
+- **⌥D** focuses the next display, left to right then top to bottom, on its workspace's selected window. **⌥⇧D** sends the focused window to the workspace on the next display, and focus follows it. The window jumps rather than glides, which would cross both displays. (⌥\` was the first idea, but AltTab's "windows of this app" switcher takes it.) Moving a whole workspace to another display (⌥⇧D in 1.0–1.1) went with D12: a workspace's display is fixed.
+- **Next and previous workspace** stay within the focused display's range, wrapping.
 - **Arrows stay on their display:** ⌥← and ⌥→ wrap within its strip and never jump to another screen.
-- **A display connects:** it takes back the workspace it showed when it was last connected, even from another display, which then gets back what it showed before. So unplugging and plugging back in returns the desk to how it was. A display seen for the first time shows the first empty workspace.
-- **A display disconnects:** a display change never hides the workspace you're working on. If the focused display goes, its workspace moves to the main display (the one with the menu bar), and the workspace that was there hides. Otherwise the gone display's workspace just hides. Either way the display remembers it for next time.
-- **Docking** needs no special case. Plug the LG in with the lid open, and it shows an empty workspace (or its last one); close the lid, and the workspace you were using moves onto the LG. Undocking works the same way.
-- **Bursts:** docking, the lid, and sleep and wake all produce bursts of display changes. exowm waits until they settle (about a second without changes), then lays out every visible workspace for its display. Widths are proportions, so columns scale with the screen.
+- **A display connects or disconnects:** the ranges are shared out again. Each display shows the workspace of its range used last, and the one you're working on stays in front of you, on its own display. So unplugging and plugging back in returns the desk to how it was, and a display seen for the first time shows the first of its range unless one of them was used. Which workspaces were used last is saved, so a restart comes back the same way.
+- **Docking** needs no special case. Plug the LG in with the lid open, and the right half of the workspaces moves onto it; close the lid, and they all come back to the LG alone. Undocking works the same way.
+- **Bursts:** docking, the lid, and sleep and wake all produce bursts of display changes. exowm waits until they settle (about a second without changes), then lays out every visible workspace for its display. Widths are proportions, so columns scale with the screen. Floating windows go along with their workspace.
 - **Parking never lands on another display** (§5): hidden workspaces park on the main display, at an edge no other display touches, and a column that would spill onto a neighbouring display is parked instead of shown in part.
-- The menu-bar item shows the focused display's workspace; the Workspaces submenu marks the ones on screen.
+- **The menu bar:** macOS puts the same status item on every display's menu bar, so it can't show each display its own number. It shows every display's workspace instead, left to right like the displays (`2 · 7`), the focused display's brighter. The Workspaces submenu has a section per display and marks the ones on screen.
 
 ### 3.12 Centring and presentation
 
@@ -659,3 +660,4 @@ None right now.
 - *1.1 (2026-09-30): the ⌥W workspace switcher (§3.13), with miniatures and hold-and-release.*
 - *1.1.1 (2026-10-05): windows are classed by what they can do when their type is wrong (JetBrains IDEs); the window list shows each window's Accessibility role, subrole, modality, minimize and full screen, and SIGUSR1 writes it.*
 - *1.1.2 (2026-10-07): an app icon (three columns, the focused one blue, on light paper), drawn by Scripts/icon.swift, and the same columns in the menu bar.*
+- *1.2 (2026-10-22): each display has its own range of workspaces (D12, §3.11); ⌥⇧D sends the focused window to the next display instead of moving the workspace; the menu bar shows every display's workspace.*

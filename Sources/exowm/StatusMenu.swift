@@ -96,12 +96,31 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         conflictItem.isHidden = names.isEmpty
     }
 
-    /// The focused display's workspace next to the icon (its label, or its number), and every workspace
-    /// in a submenu: a check for that one, a dash for ones on other displays.
-    func showWorkspaces(active: Int, count: Int, labels: [Int: String], windowCounts: [Int], shown: Set<Int>) {
-        statusItem.button?.title = " " + (labels[active] ?? "\(active + 1)")
+    /// Each display's workspace next to the icon (its label, or its number), left to right like the
+    /// displays, the focused display's brighter: macOS puts the same item on every display's menu bar.
+    /// Every workspace is in a submenu, one section per display: a check for the active one, a dash
+    /// for ones on other displays.
+    func showWorkspaces(
+        active: Int, count: Int, labels: [Int: String], windowCounts: [Int], shown: Set<Int>,
+        displays: [WindowManager.DisplaySummary], focusedDisplay: Int
+    ) {
+        func name(_ index: Int) -> String { labels[index] ?? "\(index + 1)" }
+        if displays.count > 1 {
+            let title = NSMutableAttributedString(string: " ")
+            for (position, display) in displays.enumerated() {
+                if position > 0 { title.append(NSAttributedString(string: " · ", attributes: [.foregroundColor: NSColor.tertiaryLabelColor])) }
+                let colour: NSColor = position == focusedDisplay ? .labelColor : .tertiaryLabelColor
+                title.append(NSAttributedString(string: name(display.workspace), attributes: [.foregroundColor: colour]))
+            }
+            title.addAttribute(.font, value: NSFont.menuBarFont(ofSize: 0), range: NSRange(location: 0, length: title.length))
+            statusItem.button?.attributedTitle = title
+        } else {
+            statusItem.button?.title = " " + name(active)
+        }
+        let starts = Set(displays.dropFirst().map(\.range.lowerBound))
         let submenu = NSMenu()
         for index in 0 ..< count {
+            if starts.contains(index) { submenu.addItem(.separator()) }
             let windows = windowCounts.indices.contains(index) ? windowCounts[index] : 0
             let name = labels[index].map { "\(index + 1) \($0)" } ?? "\(index + 1)"
             let contents = windows == 0 ? "empty" : "\(windows) window\(windows == 1 ? "" : "s")"

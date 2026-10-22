@@ -74,7 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func show(_ summary: WindowManager.WorkspaceSummary) {
         statusMenu.showWorkspaces(
             active: summary.active, count: summary.count, labels: summary.labels, windowCounts: summary.windowCounts,
-            shown: summary.shown
+            shown: summary.shown, displays: summary.displays, focusedDisplay: summary.focusedDisplay
         )
     }
 

@@ -19,171 +19,151 @@ private func onTheLaptop() -> Workspaces {
     var workspaces = Workspaces()
     workspaces.addTiled(window(1), to: 0, width: 0.5)
     workspaces.addTiled(window(2), to: 1, width: 0.5)
-    workspaces.setDisplays([laptop], main: laptop)
+    workspaces.setDisplays([laptop])
     return workspaces
 }
 
 @Suite("Displays")
 struct DisplaysTests {
-    @Test func aNewDisplayShowsTheFirstEmptyWorkspace() {
+    @Test func twoDisplaysShareTheWorkspacesOut() {
         var workspaces = onTheLaptop()
-        workspaces.setDisplays([asus, laptop], main: laptop)
-        #expect(workspaces.shown == [laptop: 0, asus: 2])
+        #expect(workspaces.range(of: laptop) == 0 ..< 9)
+        workspaces.setDisplays([laptop, lg])
+        #expect(workspaces.range(of: laptop) == 0 ..< 4)
+        #expect(workspaces.range(of: lg) == 4 ..< 9)
+        workspaces.setDisplays([asus, laptop, lg])
+        #expect([asus, laptop, lg].map(workspaces.range(of:)) == [0 ..< 3, 3 ..< 6, 6 ..< 9])
+    }
+
+    @Test func theLastDisplayAlsoHoldsTheWorkspacesTheKeysDontOffer() {
+        var workspaces = onTheLaptop()
+        workspaces.setDisplays([laptop, lg], limit: 5)
+        #expect(workspaces.range(of: laptop) == 0 ..< 2)
+        #expect(workspaces.range(of: lg) == 2 ..< 9)
+        #expect(workspaces.home(of: 7) == lg)
+    }
+
+    @Test func aDisplayWithoutWorkspacesShowsNone() {
+        var workspaces = onTheLaptop()
+        workspaces.setDisplays([laptop, lg], limit: 1)
+        #expect(workspaces.shown == [lg: 0])
+        #expect(workspaces.focusedDisplay == lg)
+    }
+
+    @Test func eachDisplayShowsOneOfItsOwn() {
+        var workspaces = onTheLaptop()
+        workspaces.setDisplays([laptop, lg])
+        #expect(workspaces.shown == [laptop: 0, lg: 4])
         #expect(workspaces.focusedDisplay == laptop)
         #expect(workspaces.active == 0)
     }
 
-    @Test func aWorkspaceOnAnotherDisplayIsWhereFocusGoes() {
+    @Test func anotherDisplaysWorkspaceShowsThereAndTakesFocus() {
         var workspaces = onTheLaptop()
-        workspaces.setDisplays([asus, laptop], main: laptop)
-        workspaces.activate(2)
-        #expect(workspaces.focusedDisplay == asus)
-        #expect(workspaces.active == 2)
-        #expect(workspaces.shown == [laptop: 0, asus: 2])
+        workspaces.setDisplays([laptop, lg])
+        workspaces.activate(6)
+        #expect(workspaces.shown == [laptop: 0, lg: 6])
+        #expect(workspaces.focusedDisplay == lg)
+        #expect(workspaces.active == 6)
         #expect(workspaces.previous == 0)
     }
 
-    @Test func aHiddenWorkspaceComesToTheFocusedDisplay() {
+    @Test func aWorkspaceOfTheSameDisplayReplacesItsWorkspace() {
         var workspaces = onTheLaptop()
-        workspaces.setDisplays([asus, laptop], main: laptop)
-        workspaces.activate(5)
-        #expect(workspaces.shown == [laptop: 5, asus: 2])
+        workspaces.setDisplays([laptop, lg])
+        workspaces.activate(2)
+        #expect(workspaces.shown == [laptop: 2, lg: 4])
         #expect(!workspaces.isVisible(0))
     }
 
     @Test func focusingAnotherDisplayFocusesItsWorkspace() {
         var workspaces = onTheLaptop()
-        workspaces.setDisplays([asus, laptop], main: laptop)
-        workspaces.focus(display: asus)
-        #expect(workspaces.active == 2)
-        #expect(workspaces.previous == 0)
+        workspaces.setDisplays([laptop, lg])
+        workspaces.activate(7)
+        workspaces.focus(display: laptop)
+        #expect(workspaces.active == 0)
+        #expect(workspaces.previous == 7)
+        #expect(workspaces.shown == [laptop: 0, lg: 7])
     }
 
-    @Test func unpluggingTheDisplayYoureOnBringsItsWorkspaceAlong() {
+    @Test func unpluggingADisplayBringsItsWorkspacesOntoTheOthers() {
         var workspaces = onTheLaptop()
-        workspaces.setDisplays([asus, laptop], main: laptop)
+        workspaces.setDisplays([laptop, lg])
+        workspaces.activate(6)
+        workspaces.setDisplays([laptop])
+        #expect(workspaces.shown == [laptop: 6])
+        #expect(workspaces.focusedDisplay == laptop)
+        #expect(workspaces.active == 6)
+    }
+
+    @Test func aDisplayComingBackTakesBackTheOneOfItsOwnUsedLast() {
+        var workspaces = onTheLaptop()
+        workspaces.setDisplays([laptop, lg])
+        workspaces.activate(1)
+        workspaces.activate(6)
+        workspaces.setDisplays([laptop])
         workspaces.activate(2)
-        workspaces.setDisplays([laptop], main: laptop)
-        #expect(workspaces.shown == [laptop: 2])
+        workspaces.setDisplays([laptop, lg])
+        #expect(workspaces.shown == [laptop: 2, lg: 6])
         #expect(workspaces.focusedDisplay == laptop)
         #expect(workspaces.active == 2)
-        #expect(workspaces.remembered[asus] == 2)
     }
 
-    @Test func unpluggingAnotherDisplayJustHidesItsWorkspace() {
+    @Test func focusStaysOnTheWorkspaceYoureOnWhenItsDisplayComesBack() {
         var workspaces = onTheLaptop()
-        workspaces.setDisplays([asus, laptop], main: laptop)
-        workspaces.setDisplays([laptop], main: laptop)
-        #expect(workspaces.shown == [laptop: 0])
-        #expect(!workspaces.isVisible(2))
-        #expect(workspaces.remembered[asus] == 2)
-    }
-
-    @Test func aDisplayComingBackShowsWhatItShowed() {
-        var workspaces = onTheLaptop()
-        workspaces.setDisplays([asus, laptop], main: laptop)
-        workspaces.activate(2)
+        workspaces.setDisplays([laptop, lg])
         workspaces.activate(6)
-        workspaces.focus(display: laptop)
-        workspaces.setDisplays([laptop], main: laptop)
-        workspaces.setDisplays([asus, laptop], main: laptop)
-        #expect(workspaces.shown[asus] == 6)
-    }
-
-    @Test func aDisplayComingBackTakesItsWorkspaceBackAndTheOtherGetsItsOwn() {
-        var workspaces = onTheLaptop()
-        workspaces.setDisplays([laptop, lg], main: laptop)
-        workspaces.activate(2)
-        workspaces.setDisplays([laptop], main: laptop)
-        #expect(workspaces.shown == [laptop: 2])
-        workspaces.setDisplays([laptop, lg], main: laptop)
-        #expect(workspaces.shown == [laptop: 0, lg: 2])
+        workspaces.setDisplays([laptop])
+        workspaces.setDisplays([laptop, lg])
+        #expect(workspaces.shown == [laptop: 0, lg: 6])
         #expect(workspaces.focusedDisplay == lg)
-        #expect(workspaces.active == 2)
-    }
-
-    @Test func twoReturningDisplaysDontFightOverOneWorkspace() {
-        var workspaces = onTheLaptop()
-        workspaces.setDisplays([laptop, lg], main: laptop)
-        workspaces.activate(2)
-        workspaces.setDisplays([laptop], main: laptop)
-        workspaces.setDisplays([asus, laptop], main: laptop)
-        workspaces.focus(display: laptop)
-        workspaces.swapFocused(with: asus)
-        workspaces.setDisplays([laptop], main: laptop)
-        // The LG and the ASUS both last showed workspace 3.
-        workspaces.setDisplays([asus, laptop, lg], main: laptop)
-        #expect(workspaces.shown == [asus: 2, laptop: 0, lg: 3])
-    }
-
-    @Test func startingWithoutADisplayStillGivesTheMainOneItsOwnBack() throws {
-        var workspaces = onTheLaptop()
-        workspaces.setDisplays([laptop, lg], main: laptop)
-        workspaces.activate(5)
-        workspaces.focus(display: lg)
-        let state = SavedState(workspaces: workspaces, minimumWidths: [:])
-        var saved = try #require(SavedState.decode(JSONEncoder().encode(state))).workspaces
-        saved = saved.restored(tiled: [window(1), window(2)], floating: [], home: { _ in nil }, width: { _ in 0.5 })
-        saved.setDisplays([laptop], main: laptop)
-        #expect(saved.shown == [laptop: 2])
-        saved.setDisplays([laptop, lg], main: laptop)
-        #expect(saved.shown == [laptop: 5, lg: 2])
-    }
-
-    @Test func movingTheWorkspaceSwapsTheDisplays() {
-        var workspaces = onTheLaptop()
-        workspaces.setDisplays([laptop, lg], main: laptop)
-        workspaces.addTiled(window(3), to: 2, width: 0.5)
-        workspaces.swapFocused(with: lg)
-        #expect(workspaces.shown == [laptop: 2, lg: 0])
-        #expect(workspaces.focusedDisplay == lg)
-        #expect(workspaces.active == 0)
-    }
-
-    @Test func movingOntoAnEmptyDisplayLeavesTheNextWorkspaceWithWindowsBehind() {
-        var workspaces = onTheLaptop()
-        workspaces.setDisplays([laptop, lg], main: laptop)
-        workspaces.swapFocused(with: lg)
-        #expect(workspaces.shown == [laptop: 1, lg: 0])
-        #expect(workspaces.active == 0)
-    }
-
-    @Test func withNothingElseToShowTheEmptyWorkspaceComesBack() {
-        var workspaces = Workspaces()
-        workspaces.addTiled(window(1), to: 0, width: 0.5)
-        workspaces.setDisplays([laptop, lg], main: laptop)
-        workspaces.swapFocused(with: lg)
-        #expect(workspaces.shown == [laptop: 1, lg: 0])
-        #expect(workspaces.spaces[1].windows.isEmpty)
     }
 
     @Test func closingTheLidAtTheLGKeepsTheWorkspaceYoureOn() {
         var workspaces = onTheLaptop()
-        workspaces.setDisplays([laptop, lg], main: laptop)
-        #expect(workspaces.shown[lg] == 2)
-        workspaces.setDisplays([lg], main: lg)
+        workspaces.setDisplays([laptop, lg])
+        workspaces.setDisplays([lg])
         #expect(workspaces.shown == [lg: 0])
         #expect(workspaces.active == 0)
         #expect(workspaces.focusedDisplay == lg)
     }
 
-    @Test func newDisplaysStayWithinTheWorkspacesTheKeysOffer() {
-        var workspaces = onTheLaptop()
-        workspaces.setDisplays([asus, laptop], main: laptop, limit: 2)
-        #expect(workspaces.shown[asus] == 1)
-    }
-
     @Test func eachDisplaysWorkspaceSurvivesARestart() throws {
         var workspaces = onTheLaptop()
-        workspaces.setDisplays([asus, laptop], main: laptop)
+        workspaces.setDisplays([laptop, lg])
+        workspaces.activate(7)
         workspaces.activate(2)
         let state = SavedState(workspaces: workspaces, minimumWidths: [:])
         var saved = try #require(SavedState.decode(JSONEncoder().encode(state))).workspaces
         #expect(saved.shown.isEmpty)
         saved = saved.restored(tiled: [window(1), window(2)], floating: [], home: { _ in nil }, width: { _ in 0.5 })
-        saved.setDisplays([laptop, asus], main: laptop)
-        #expect(saved.shown == [laptop: 0, asus: 2])
-        #expect(saved.focusedDisplay == asus)
+        saved.setDisplays([laptop, lg])
+        #expect(saved.shown == [laptop: 2, lg: 7])
+        #expect(saved.focusedDisplay == laptop)
+    }
+
+    @Test func aLayoutSavedBefore1_2StartsOnItsActiveWorkspace() throws {
+        var before = Workspaces()
+        before.activate(5)
+        var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(before)) as? [String: Any])
+        json["recent"] = nil
+        json["displays"] = ["lg": 2]
+        var workspaces = try JSONDecoder().decode(Workspaces.self, from: JSONSerialization.data(withJSONObject: json))
+        workspaces.setDisplays([laptop, lg])
+        #expect(workspaces.shown == [laptop: 0, lg: 5])
+        #expect(workspaces.focusedDisplay == lg)
+    }
+
+    @Test func nextAndPreviousStayOnTheDisplay() {
+        var workspaces = onTheLaptop()
+        workspaces.setDisplays([laptop, lg])
+        #expect(workspaces.neighbour(1) == 1)
+        #expect(workspaces.neighbour(-1) == 3)
+        workspaces.activate(8)
+        #expect(workspaces.neighbour(1) == 4)
+        workspaces.setDisplays([laptop, lg], limit: 6)
+        workspaces.activate(5)
+        #expect(workspaces.neighbour(1) == 3)
     }
 
     @Test func beforeTheDisplaysAreKnownOnlyTheActiveWorkspaceIsVisible() {
@@ -193,15 +173,14 @@ struct DisplaysTests {
         #expect(!workspaces.isVisible(0))
     }
 
-    @Test func focusingAnotherDisplayOrMovingTheWorkspaceKeepsAPresentationRunning() {
+    @Test func focusingAnotherDisplayKeepsAPresentationRunning() {
         #expect(Command.focusNextDisplay.keepsPresentation)
-        #expect(Command.moveWorkspaceToNextDisplay.keepsPresentation)
         #expect(!Command.sendToNextDisplay.keepsPresentation)
     }
 
-    @Test func sendingOneWindowToTheNextDisplayHasNoKeyByDefault() {
-        #expect(CommandCatalog.entry(named: "send.display.next")?.defaultKey == nil)
-        #expect(CommandCatalog.entry(named: "display.move-workspace")?.defaultKey == "opt+shift+d")
+    @Test func sendingTheWindowToTheNextDisplayTakesOptShiftD() {
+        #expect(CommandCatalog.entry(named: "send.display.next")?.defaultKey == "opt+shift+d")
+        #expect(CommandCatalog.entry(named: "display.move-workspace") == nil)
     }
 }
 

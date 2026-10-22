@@ -27,6 +27,15 @@ final class WindowManager {
         var windowCounts = Array(repeating: 0, count: Workspaces.count)
         /// The workspaces on screen, one per display.
         var shown: Set<Int> = []
+        /// Each display, left to right, and which of them has focus.
+        var displays: [DisplaySummary] = []
+        var focusedDisplay = 0
+    }
+
+    /// The workspace a display shows, and its range.
+    struct DisplaySummary: Equatable {
+        var workspace: Int
+        var range: Range<Int>
     }
 
     var onStatusChange: ((Status) -> Void)?
@@ -409,8 +418,8 @@ final class WindowManager {
     }
 
     private func assignDisplays() {
-        guard let main = mainScreen else { return }
-        workspaces.setDisplays(screens.map(\.id), main: main.id, limit: workspaceCount)
+        guard !screens.isEmpty else { return }
+        workspaces.setDisplays(screens.map(\.id), limit: workspaceCount)
     }
 
     /// After a burst of display changes settles: each visible workspace is laid out anew on its display,
@@ -420,6 +429,7 @@ final class WindowManager {
         closeSwitcher()
         screens = ScreenGeometry.screens()
         guard isManaging, !screens.isEmpty else { return }
+        let before = workspaces.shown
         assignDisplays()
         targets = targets.filter { workspaces.isFloating($0.key) }
         motion.stopAll()
@@ -431,12 +441,29 @@ final class WindowManager {
         relayout(animated: false)
         // Floating windows of hidden workspaces park again, on what may be a new main display; where
         // they go back to is kept.
-        for (window, home) in workspaces.floating where isHidden(floating: window, home: home) {
-            parkFloating(window)
+        followWorkspaces(from: before, reparking: true)
+    }
+
+    /// Floating windows go along with their workspaces after the displays' workspaces change: ones
+    /// whose workspace hid park, ones whose workspace came back show, and ones whose workspace is on
+    /// another display now move there. `reparking`: ones already parked park again.
+    private func followWorkspaces(from before: [DisplayID: Int], reparking: Bool = false) {
+        let was = Dictionary(before.map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
+        for (window, home) in workspaces.floating {
+            guard let display = workspaces.display(showing: home) else {
+                if was[home] != nil || reparking { parkFloating(window) }
+                continue
+            }
+            if was[home] == nil {
+                unparkFloating(window)
+            } else if was[home] != display, !isHidden(floating: window, home: home),
+                      let screen = screens.first(where: { $0.id == display }) {
+                moveFloating(window, onto: screen)
+            }
         }
     }
 
-    /// ⌥`: focus the next display, on its workspace's selected window (DESIGN.md §3.11).
+    /// ⌥D: focus the next display, on its workspace's selected window (DESIGN.md §3.11).
     private func focusNextDisplay() {
         guard let next = nextScreen() else { return }
         workspaces.focus(display: next.id)
@@ -444,7 +471,7 @@ final class WindowManager {
         focusSelection()
     }
 
-    /// ⌥⇧`: the focused window joins the workspace on the next display, and focus follows it.
+    /// ⌥⇧D: the focused window joins the workspace on the next display, and focus follows it.
     private func sendFocusedWindowToNextDisplay() {
         guard let next = nextScreen(), let target = workspaces.shown[next.id] else { return }
         let focusedFloating = lastFocused.flatMap { workspaces.floating[$0] == workspaces.active ? $0 : nil }
@@ -462,26 +489,6 @@ final class WindowManager {
             relayout()
             focusSelection()
         }
-    }
-
-    /// ⌥⇧D: the workspace you're on moves to the next display, which gets this display's workspace in
-    /// return; focus goes along (DESIGN.md §3.11). Windows jump: gliding would cross both displays.
-    private func moveWorkspaceToNextDisplay() {
-        guard let next = nextScreen(), let here = screen(showing: workspaces.active),
-              let other = workspaces.shown[next.id] else { return }
-        let moving = workspaces.active
-        workspaces.swapFocused(with: next.id, limit: workspaceCount)
-        // This display gets the other's workspace, or the next one with windows if that was empty.
-        let arriving = workspaces.shown[here.id]
-        for (window, home) in workspaces.floating where !isHidden(floating: window, home: home) {
-            if home == moving {
-                moveFloating(window, onto: next)
-            } else if home == arriving {
-                if home == other { moveFloating(window, onto: here) } else { unparkFloating(window) }
-            }
-        }
-        relayout(animated: false)
-        Log.layout.info("workspace \(moving + 1) moved to \(next.name, privacy: .public)")
     }
 
     /// Puts `frame` at the same place on `target` relative to the working area it's on now, inside it.
@@ -584,15 +591,13 @@ final class WindowManager {
         case .workspaceBackAndForth:
             if let previous = workspaces.previous { switchWorkspace(to: previous) }
         case .nextWorkspace:
-            switchWorkspace(to: (workspaces.active + 1) % workspaceCount)
+            switchWorkspace(to: workspaces.neighbour(1))
         case .previousWorkspace:
-            switchWorkspace(to: (workspaces.active + workspaceCount - 1) % workspaceCount)
+            switchWorkspace(to: workspaces.neighbour(-1))
         case .focusNextDisplay:
             focusNextDisplay()
         case .sendToNextDisplay:
             sendFocusedWindowToNextDisplay()
-        case .moveWorkspaceToNextDisplay:
-            moveWorkspaceToNextDisplay()
         case let .switcher(forward):
             openSwitcher(forward: forward, key: key)
         }
@@ -720,16 +725,10 @@ final class WindowManager {
     /// workspace's selection.
     private func switchWorkspace(to index: Int, following window: WindowID? = nil) {
         guard isManaging, index != workspaces.active, index < workspaceCount || window != nil else { return }
-        let previous = workspaces.active
+        let before = workspaces.shown
         workspaces.activate(index)
         lastSwitch = .now
-        for (floatingWindow, home) in workspaces.floating {
-            if home == previous, !workspaces.isVisible(previous) {
-                parkFloating(floatingWindow)
-            } else if home == index, !isHidden(floating: floatingWindow, home: home) {
-                unparkFloating(floatingWindow)
-            }
-        }
+        followWorkspaces(from: before)
         if let window, workspace.contains(window) { workspace.select(window) }
         relayout(animated: false)
         if window == nil { focusSelection() }
@@ -743,6 +742,8 @@ final class WindowManager {
         let focusedFloating = lastFocused.flatMap { workspaces.floating[$0] == workspaces.active ? $0 : nil }
         guard let window = focusedFloating ?? workspace.selection else { return }
         workspaces.send(window, to: index)
+        // A window going to another display jumps: gliding there would show it on both on the way.
+        if workspaces.display(showing: index) != workspaces.focusedDisplay { strip[window] = nil }
         if focusedFloating != nil {
             if let screen = screen(showing: index) { moveFloating(window, onto: screen) } else { parkFloating(window) }
         }
@@ -820,7 +821,11 @@ final class WindowManager {
         }
         summary = WorkspaceSummary(
             active: workspaces.active, count: workspaceCount, labels: workspaceLabels, windowCounts: counts,
-            shown: workspaces.shown.isEmpty ? [workspaces.active] : Set(workspaces.shown.values)
+            shown: workspaces.shown.isEmpty ? [workspaces.active] : Set(workspaces.shown.values),
+            displays: workspaces.displays.compactMap { display in
+                workspaces.shown[display].map { DisplaySummary(workspace: $0, range: workspaces.range(of: display)) }
+            },
+            focusedDisplay: workspaces.displays.firstIndex { $0 == workspaces.focusedDisplay } ?? 0
         )
     }
 
