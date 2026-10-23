@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** 1.2 · 2026-10-22 · living document · M0–M9 done, plus the ⌥W switcher
+> **Status:** 1.3 · 2026-10-23 · living document · M0–M9 done, plus the ⌥W switcher
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -477,12 +477,14 @@ float = true
 
 ### 6.9 Settings window
 
-Added on 2026-10-23. **Settings…** (⌘,) in the menu opens a window with a tab per part of config.toml: Layout, Animation, Border and Workspaces (Keys and Rules come next). The file stays the source of truth, for sharing and versioning:
+Added on 2026-10-23. **Settings…** (⌘,) in the menu opens a window with a tab per part of config.toml: Layout, Animation, Border, Workspaces, Keys and Rules. The file stays the source of truth, for sharing and versioning:
 
 - **It edits the file as written** (`ConfigDocument`): each setting is either set or left at its default, and values exowm can't use are kept as they are. A control shows the default while its setting isn't set; the arrow beside a set one puts it back, which comments its line out again.
 - **Changes apply live.** A quarter of a second after the last change, the window rewrites config.toml and exowm reloads it, so the gap or the border colour changes on screen while you drag. Git is the undo for bigger changes.
 - **The file is rewritten in the starter file's layout:** every setting with its explanation, defaults commented out, set values uncommented, so a change in the window is a one-line change in the file. Hand-written comments and layout don't survive that; when the file has any, the window says so and edits nothing until you allow rewriting (or fix things in the file).
 - **Edits elsewhere show up:** when the file changes in an editor, the window follows. A file that doesn't parse can't be edited in the window; it says why and offers to open the file.
+- **Keys:** every command under a heading, with a search field. Clicking a shortcut records the next keys pressed with a modifier; escape cancels, delete alone leaves the command without a key, and recording a command's default puts the line back to commented out. exowm's own keys stand aside while recording (until it ends, the window closes or exowm goes to the background), so pressing one of them records it instead of running it. A key two commands share gets a warning on both rows.
+- **Rules:** in the file's order, which matters since later rules win; each opens to edit what it matches and what it does, and moves up or down. Text fields are saved on return or when you leave them, not on each keystroke, since a rule change re-applies the rules to every window. **Add rule for a window** lists the apps of the windows exowm manages (from what it already knows: asking every app takes a second or more): a rule for all of an app's windows (its bundle ID), or for one window (its title, as an exact regular expression). A rule's workspace shows which display it's on.
 - The window is exowm's own, so exowm doesn't tile it.
 
 ### 6.10 Coordinates
@@ -671,3 +673,4 @@ None right now.
 - *1.1.1 (2026-10-05): windows are classed by what they can do when their type is wrong (JetBrains IDEs); the window list shows each window's Accessibility role, subrole, modality, minimize and full screen, and SIGUSR1 writes it.*
 - *1.1.2 (2026-10-07): an app icon (three columns, the focused one blue, on light paper), drawn by Scripts/icon.swift, and the same columns in the menu bar.*
 - *1.2 (2026-10-22): each display has its own range of workspaces (D12, §3.11); ⌥⇧D sends the focused window to the next display instead of moving the workspace; the menu bar shows every display's workspace.*
+- *1.3 (2026-10-23): the settings window (§6.9), with a tab per part of config.toml, keys and rules included.*

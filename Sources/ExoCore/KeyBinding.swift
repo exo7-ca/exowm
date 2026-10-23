@@ -39,6 +39,27 @@ public struct KeyBinding: Hashable, Sendable, CustomStringConvertible {
         return KeyBinding(modifiers: modifiers, keyCode: key.code, keyName: key.display)
     }
 
+    /// A key pressed with modifiers, as the settings window records it; `nil` for a key config.toml
+    /// has no name for, or without a modifier.
+    public init?(keyCode: UInt16, modifiers: Modifiers) {
+        guard !modifiers.isEmpty, let name = Self.names[keyCode], let key = Self.keys[name] else { return nil }
+        self.init(modifiers: modifiers, keyCode: keyCode, keyName: key.display)
+    }
+
+    private init(modifiers: Modifiers, keyCode: UInt16, keyName: String) {
+        self.modifiers = modifiers
+        self.keyCode = keyCode
+        self.keyName = keyName
+    }
+
+    /// As config.toml writes it: "ctrl+opt+shift+left".
+    public var text: String {
+        let words = [(Modifiers.control, "ctrl"), (.option, "opt"), (.shift, "shift"), (.command, "cmd")]
+            .filter { modifiers.contains($0.0) }
+            .map(\.1)
+        return (words + [Self.names[keyCode] ?? "?"]).joined(separator: "+")
+    }
+
     public var description: String {
         let symbols = [(Modifiers.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
             .filter { modifiers.contains($0.0) }
@@ -55,6 +76,16 @@ public struct KeyBinding: Hashable, Sendable, CustomStringConvertible {
         hasher.combine(modifiers.rawValue)
         hasher.combine(keyCode)
     }
+
+    /// Virtual key code → config name, the first spelling where there are several.
+    private static let names: [UInt16: String] = {
+        let aliases: Set = ["enter", "backspace", "esc"]
+        var names: [UInt16: String] = [:]
+        for (name, key) in keys where !aliases.contains(name) {
+            names[key.code] = name
+        }
+        return names
+    }()
 
     /// Config name → (virtual key code, how to show it).
     private static let keys: [String: (code: UInt16, display: String)] = {

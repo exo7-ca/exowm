@@ -99,6 +99,45 @@ public enum CommandCatalog {
         Entry(name: "present", command: .togglePresentation, defaultKey: "opt+v", summary: "show the window alone in the middle, or everything again"),
     ]
 
+    /// The commands under a heading each, in the catalog's order, for the settings window.
+    public static var groups: [(name: String, entries: [Entry])] {
+        var groups: [(name: String, entries: [Entry])] = []
+        for entry in entries {
+            if let index = groups.firstIndex(where: { $0.name == entry.group }) {
+                groups[index].entries.append(entry)
+            } else {
+                groups.append((entry.group, [entry]))
+            }
+        }
+        return groups
+    }
+
+    /// Each command's key with `overrides` from config.toml applied: `nil` for none, or for one that
+    /// can't be read.
+    public static func keys(overrides: [String: String]) -> [String: KeyBinding?] {
+        var keys: [String: KeyBinding?] = [:]
+        for entry in entries {
+            keys[entry.name] = (overrides[entry.name] ?? entry.defaultKey).flatMap(KeyBinding.parse)
+        }
+        return keys
+    }
+
+    /// The commands that share their key with others, with those others.
+    public static func clashes(overrides: [String: String]) -> [String: [String]] {
+        let keys = keys(overrides: overrides)
+        var byKey: [KeyBinding: [String]] = [:]
+        for entry in entries {
+            if let key = keys[entry.name] ?? nil { byKey[key, default: []].append(entry.name) }
+        }
+        var clashes: [String: [String]] = [:]
+        for names in byKey.values where names.count > 1 {
+            for name in names {
+                clashes[name] = names.filter { $0 != name }
+            }
+        }
+        return clashes
+    }
+
     public static func entry(named name: String) -> Entry? {
         entries.first { $0.name == name }
     }
@@ -142,5 +181,36 @@ public enum CommandCatalog {
             bindings[binding] = (entry.name, entry.command)
         }
         return bindings.mapValues(\.command)
+    }
+}
+
+extension CommandCatalog.Entry {
+    /// What the settings window calls it.
+    public var title: String {
+        switch name {
+        case "move.left": return "Move the window left"
+        case "move.right": return "Move the window right"
+        case "workspace.switcher": return "Workspace switcher"
+        case "workspace.switcher-back": return "Workspace switcher, backwards"
+        case "column.center": return "Centre the column"
+        case "present": return "Present the window"
+        default: return summary.prefix(1).uppercased() + summary.dropFirst()
+        }
+    }
+
+    /// The heading it comes under in the settings window.
+    public var group: String {
+        let parts = name.split(separator: ".")
+        switch (parts.first ?? "", parts.count > 1 ? parts[1] : "") {
+        case ("focus", _): return "Focus"
+        case ("move", _), ("column", "left"), ("column", "right"): return "Move"
+        case ("stack", _), ("pop", _): return "Stack"
+        case ("width", _), ("height", _): return "Size"
+        case ("column", _), ("present", _): return "Centre and present"
+        case let ("workspace", second) where Int(second) != nil: return "Switch to a workspace"
+        case let ("send", second) where Int(second) != nil: return "Send the window to a workspace"
+        case ("workspace", _): return "Workspaces"
+        default: return "Displays"
+        }
     }
 }

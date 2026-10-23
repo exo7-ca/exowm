@@ -176,6 +176,22 @@ final class WindowManager {
         updateManagement()
     }
 
+    /// The windows exowm manages, with their app, for making a rule from one in the settings window.
+    var managedWindows: [(bundleID: String, app: String, title: String)] {
+        identities.compactMap { window, identity in
+            identity.bundleID.map { ($0, appNames[window] ?? $0, identity.title) }
+        }
+    }
+
+    /// While the settings window records a shortcut, exowm's own keys stand aside so it gets them.
+    var isRecordingKeys = false {
+        didSet {
+            guard isManaging, isRecordingKeys != oldValue else { return }
+            hotkeys.unregisterAll()
+            registerHotkeys()
+        }
+    }
+
     /// Takes a new config into use: keys are re-registered, rules re-applied to every window.
     func apply(_ config: Config) {
         let keysChanged = config.keyBindings != keyBindings
@@ -512,6 +528,7 @@ final class WindowManager {
     // MARK: Commands
 
     private func registerHotkeys() {
+        guard !isRecordingKeys else { return }
         for (binding, command) in keyBindings {
             let registered = hotkeys.register(KeyCombo(binding)) { [weak self] in self?.perform(command, key: binding) }
             if !registered {

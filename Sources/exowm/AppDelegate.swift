@@ -24,6 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusMenu.onTogglePause = { [weak self] in self?.togglePause() }
         statusMenu.onMenuWillOpen = { [weak self] in self?.refreshStatus() }
         statusMenu.onOpenSettings = { [weak self] in self?.settingsWindow.show() }
+        settingsWindow.model.onRecordingChange = { [weak self] recording in self?.windowManager.isRecordingKeys = recording }
+        settingsWindow.model.managedWindows = { [weak self] in self?.windowManager.managedWindows ?? [] }
         statusMenu.onOpenConfig = { [weak self] in self?.openConfig() }
         statusMenu.onReloadConfig = { [weak self] in self?.configStore.reload() }
         windowManager.onStatusChange = { [weak self] status in self?.show(status) }
