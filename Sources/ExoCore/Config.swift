@@ -53,6 +53,52 @@ public struct Config: Equatable, Sendable {
     }
 }
 
+extension ConfigDocument {
+    /// config.toml as written. A file that isn't valid TOML, or has a value of the wrong type, throws;
+    /// values exowm can't use are kept, and unknown settings dropped.
+    public static func parse(_ text: String) throws(ConfigError) -> ConfigDocument {
+        let file: ConfigFile
+        do {
+            file = try TOMLDecoder().decode(ConfigFile.self, from: text)
+        } catch {
+            throw ConfigError(error)
+        }
+        var document = ConfigDocument()
+        if let layout = file.layout {
+            document.gap = layout.gap
+            document.outerGap = layout.outerGap
+            document.widthPresets = layout.widthPresets
+            document.defaultWidth = layout.defaultWidth
+            document.maxWindowsPerColumn = layout.maxWindowsPerColumn
+            document.reveal = layout.reveal
+            document.wrapFocus = layout.wrapFocus
+            document.singleWindow = layout.singleWindow
+            document.presentationWidth = layout.presentationWidth
+        }
+        if let animation = file.animation {
+            document.animationEnabled = animation.enabled
+            document.stiffness = animation.stiffness
+            document.dampingRatio = animation.dampingRatio
+        }
+        if let border = file.border {
+            document.borderEnabled = border.enabled
+            document.borderWidth = border.width
+            document.borderColor = border.color
+        }
+        document.workspaceCount = file.workspaces?.count
+        document.workspaceLabels = file.workspaces?.labels ?? [:]
+        document.keys = file.keys?.bindings ?? [:]
+        document.rules = (file.rules ?? []).map { section in
+            let rule = section.rule
+            return Rule(
+                bundleID: rule.bundleID, app: rule.appName, title: rule.titlePattern, role: rule.role, subrole: rule.subrole,
+                float: rule.float, width: rule.width, workspace: section.workspace
+            )
+        }
+        return document
+    }
+}
+
 public struct ConfigError: Error, Equatable, Sendable, CustomStringConvertible {
     public var message: String
     public var line: Int?

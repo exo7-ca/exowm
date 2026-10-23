@@ -13,6 +13,10 @@ public final class ConfigStore {
     public private(set) var warnings: [String] = []
     /// Why the file couldn't be used, if it couldn't.
     public private(set) var error: String?
+    /// The file as written, for the settings window; `nil` if it can't be read.
+    public private(set) var document: ConfigDocument?
+    /// Whether rewriting the file from `document` keeps everything in it, like comments of your own.
+    public private(set) var isStandardLayout = true
     public let file: URL
     /// Called when the config in effect changes.
     public var onChange: ((Config) -> Void)?
@@ -43,6 +47,8 @@ public final class ConfigStore {
                 return
             }
         }
+        document = try? ConfigDocument.parse(text)
+        isStandardLayout = document?.isWritten(as: text) ?? false
         do {
             let (config, warnings) = try Config.parse(text)
             let changed = config != self.config
@@ -58,6 +64,18 @@ public final class ConfigStore {
         } catch {
             fail(error.description)
         }
+    }
+
+    /// Rewrites the file from `document` (DESIGN.md §6.9), and applies it straight away.
+    public func write(_ document: ConfigDocument) {
+        do {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try document.toml.write(to: file, atomically: true, encoding: .utf8)
+        } catch {
+            Log.app.error("couldn't write the config: \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        reload()
     }
 
     private func fail(_ message: String) {

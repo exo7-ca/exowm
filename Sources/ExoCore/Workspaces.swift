@@ -94,9 +94,16 @@ public struct Workspaces: Equatable, Codable, Sendable {
     /// display also holds the ones beyond the keys'. Before the displays are known, there's one range.
     public func range(of display: DisplayID) -> Range<Int> {
         guard let position = displays.firstIndex(of: display) else { return 0 ..< 0 }
-        let start = position * limit / displays.count
-        let end = position == displays.count - 1 ? Workspaces.count : (position + 1) * limit / displays.count
-        return start ..< max(start, end)
+        return Self.ranges(displays: displays.count, limit: limit)[position]
+    }
+
+    /// Each of `displays` displays' workspaces, left to right, sharing out the first `limit`.
+    public static func ranges(displays: Int, limit: Int) -> [Range<Int>] {
+        (0 ..< displays).map { position in
+            let start = position * limit / displays
+            let end = position == displays - 1 ? Workspaces.count : (position + 1) * limit / displays
+            return start ..< max(start, end)
+        }
     }
 
     /// The display workspace `index` belongs on.

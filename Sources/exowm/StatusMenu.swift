@@ -10,6 +10,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     var onListWindows: (() -> Void)?
     var onTogglePause: (() -> Void)?
     var onMenuWillOpen: (() -> Void)?
+    var onOpenSettings: (() -> Void)?
     var onOpenConfig: (() -> Void)?
     var onReloadConfig: (() -> Void)?
     var onSelectWorkspace: ((Int) -> Void)?
@@ -51,7 +52,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         pauseItem.action = #selector(togglePause)
         pauseItem.target = self
         menu.addItem(pauseItem)
-        menu.addItem(command("Open Config…", #selector(openConfig), key: ","))
+        menu.addItem(command("Settings…", #selector(openSettings), key: ","))
+        menu.addItem(command("Open Config File", #selector(openConfig), key: ""))
         menu.addItem(command("Reload Config", #selector(reloadConfig), key: "r"))
         menu.addItem(command("List Windows", #selector(listWindows), key: "l"))
         openListItem.action = #selector(openWindowList)
@@ -168,6 +170,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     @objc private func togglePause() {
         onTogglePause?()
+    }
+
+    @objc private func openSettings() {
+        onOpenSettings?()
     }
 
     @objc private func openConfig() {

@@ -15,7 +15,7 @@ public struct WindowSnapshot: Sendable, Equatable {
     public var role: String?
     public var subrole: String?
     public var title: String
-    /// Global coordinates: top-left origin, y pointing down (DESIGN.md §6.9).
+    /// Global coordinates: top-left origin, y pointing down (DESIGN.md §6.10).
     public var frame: CGRect
     public var isResizable: Bool
     public var isMinimized: Bool

@@ -475,7 +475,17 @@ bundle_id = "com.apple.finder"
 float = true
 ```
 
-### 6.9 Coordinates
+### 6.9 Settings window
+
+Added on 2026-10-23. **Settings…** (⌘,) in the menu opens a window with a tab per part of config.toml: Layout, Animation, Border and Workspaces (Keys and Rules come next). The file stays the source of truth, for sharing and versioning:
+
+- **It edits the file as written** (`ConfigDocument`): each setting is either set or left at its default, and values exowm can't use are kept as they are. A control shows the default while its setting isn't set; the arrow beside a set one puts it back, which comments its line out again.
+- **Changes apply live.** A quarter of a second after the last change, the window rewrites config.toml and exowm reloads it, so the gap or the border colour changes on screen while you drag. Git is the undo for bigger changes.
+- **The file is rewritten in the starter file's layout:** every setting with its explanation, defaults commented out, set values uncommented, so a change in the window is a one-line change in the file. Hand-written comments and layout don't survive that; when the file has any, the window says so and edits nothing until you allow rewriting (or fix things in the file).
+- **Edits elsewhere show up:** when the file changes in an editor, the window follows. A file that doesn't parse can't be edited in the window; it says why and offers to open the file.
+- The window is exowm's own, so exowm doesn't tile it.
+
+### 6.10 Coordinates
 
 exowm uses one coordinate space everywhere: global, with the origin at the top-left of the main display and y pointing down. That is what Accessibility and SkyLight use. `NSScreen` frames (origin at the bottom-left) are converted once, at the ExoMac boundary. Mixing the two up is a classic bug.
 

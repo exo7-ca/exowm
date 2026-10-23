@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let statusMenu = StatusMenu()
     private let windowManager = WindowManager()
     private let configStore = ConfigStore()
+    private lazy var settingsWindow = SettingsWindow(store: configStore)
     private var terminationSignal: DispatchSourceSignal?
     private var listSignal: DispatchSourceSignal?
     private var isTerminating = false
@@ -22,13 +23,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusMenu.onListWindows = { [weak self] in self?.listWindows() }
         statusMenu.onTogglePause = { [weak self] in self?.togglePause() }
         statusMenu.onMenuWillOpen = { [weak self] in self?.refreshStatus() }
+        statusMenu.onOpenSettings = { [weak self] in self?.settingsWindow.show() }
         statusMenu.onOpenConfig = { [weak self] in self?.openConfig() }
         statusMenu.onReloadConfig = { [weak self] in self?.configStore.reload() }
         windowManager.onStatusChange = { [weak self] status in self?.show(status) }
         windowManager.onWorkspacesChange = { [weak self] summary in self?.show(summary) }
         statusMenu.onSelectWorkspace = { [weak self] index in self?.windowManager.showWorkspace(index) }
         configStore.onChange = { [weak self] config in self?.windowManager.apply(config) }
-        configStore.onLoad = { [weak self] in self?.showConfigStatus() }
+        configStore.onLoad = { [weak self] in
+            self?.showConfigStatus()
+            self?.settingsWindow.model.reloaded()
+        }
         configStore.start()
         windowManager.apply(configStore.config)
         refreshStatus()

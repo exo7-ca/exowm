@@ -95,7 +95,7 @@ private struct WindowQuery: Sendable {
     }()
 }
 
-/// A connected display, in global top-left-origin coordinates like Accessibility uses (DESIGN.md §6.9).
+/// A connected display, in global top-left-origin coordinates like Accessibility uses (DESIGN.md §6.10).
 public struct Screen: Equatable, Sendable {
     public let id: DisplayID
     public let name: String
