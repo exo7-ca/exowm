@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var settingsWindow = SettingsWindow(store: configStore)
     private var terminationSignal: DispatchSourceSignal?
     private var listSignal: DispatchSourceSignal?
+    private var pauseSignal: DispatchSourceSignal?
     private var isTerminating = false
     private var hasRepliedToTermination = false
 
@@ -20,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.app.notice("\(AppInfo.name, privacy: .public) \(AppInfo.version, privacy: .public) starting")
         installTerminationHandler()
         installListHandler()
+        installPauseHandler()
         statusMenu.onListWindows = { [weak self] in self?.listWindows() }
         statusMenu.onTogglePause = { [weak self] in self?.togglePause() }
         statusMenu.onMenuWillOpen = { [weak self] in self?.refreshStatus() }
@@ -168,6 +170,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         source.resume()
         listSignal = source
+    }
+
+    /// SIGUSR2 toggles Pause, like the menu item: `pkill -USR2 -f exowm`.
+    private func installPauseHandler() {
+        signal(SIGUSR2, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.togglePause() }
+        }
+        source.resume()
+        pauseSignal = source
     }
 
     /// `kill` and `pkill` send SIGTERM. Treat it like Quit, so parked windows get moved back on screen.

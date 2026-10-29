@@ -341,20 +341,21 @@ final class WindowManager {
         hotkeys.unregisterAll()
         border.hide()
         finishAnimations()
-        unparkAll()
+        putEveryWindowOnScreen()
         resetFrames()
-        Log.layout.notice("stopped managing; parked windows moved back on screen")
+        Log.layout.notice("stopped managing; every window moved fully on screen")
         writer.whenIdle {
             MainActor.assumeIsolated { completion() }
         }
     }
 
-    /// Moves every parked window fully back on screen: floating ones where they were, tiled ones as
-    /// little as possible.
-    private func unparkAll() {
-        for (window, placement) in targets where placement.isParked {
-            guard let element = accessibility.element(for: window) else { continue }
-            writer.write(floatingFrames[window] ?? onScreen(placement.frame), to: window, element: element)
+    /// Moves every window exowm placed fully onto a display: parked floating ones back where they
+    /// were, the rest as little as possible, like strip columns partly past the edge of the screen.
+    private func putEveryWindowOnScreen() {
+        for (window, placement) in targets {
+            let frame = (placement.isParked ? floatingFrames[window] : nil) ?? onScreen(placement.frame)
+            guard frame != placement.frame || placement.isParked, let element = accessibility.element(for: window) else { continue }
+            writer.write(frame, to: window, element: element)
         }
     }
 
@@ -368,6 +369,10 @@ final class WindowManager {
     }
 
     private func resetFrames() {
+        // What had focus may be gone by the time exowm manages windows again.
+        lastFocused = nil
+        focusIntent = nil
+        homes = [:]
         hiddenForPresentation = [:]
         slots = [:]
         closed = [:]
@@ -390,11 +395,13 @@ final class WindowManager {
         floatingFrames = [:]
     }
 
-    /// `frame` moved horizontally as little as possible to be fully on the display it's mostly on.
+    /// `frame` moved as little as possible to be fully on the display it's mostly on (the main one if
+    /// none): its top left corner, at least, if it's bigger than the display.
     private func onScreen(_ frame: CGRect) -> CGRect {
         guard let area = (screen(containing: frame) ?? mainScreen)?.visibleFrame else { return frame }
         var frame = frame
         frame.origin.x = min(max(frame.minX, area.minX), max(area.maxX - frame.width, area.minX))
+        frame.origin.y = min(max(frame.minY, area.minY), max(area.maxY - frame.height, area.minY))
         return frame
     }
 

@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** 1.3 · 2026-10-23 · living document · M0–M9 done, plus the ⌥W switcher
+> **Status:** 1.3.1 · 2026-10-29 · living document · M0–M9 done, plus the ⌥W switcher
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -273,7 +273,7 @@ The defaults copy today's OmniWM bindings (muscle memory), plus ChainYourMac-sty
 | Back and forth | ⌃⌥Tab | The workspace shown before this one |
 | Next workspace | ⌥⌘→ | Wraps from the last to the first |
 | Previous workspace | — | Keeps ⌥⌘← free for browsers' "previous tab" |
-| Rescue all windows | Menu item | Pause does it: every window back on screen. Quit does too |
+| Rescue all windows | Menu item | Pause does it: every window fully on screen, including strip columns partly past the edge. Quit does too. Resuming starts afresh from the saved layout, forgetting what had focus. SIGUSR2 toggles Pause from a shell |
 
 Hotkeys use Carbon `RegisterEventHotKey`, like OmniWM. It needs no extra permission, and Option-only combinations work with it on your macOS 27 (your OmniWM bindings use it today).
 
@@ -674,3 +674,4 @@ None right now.
 - *1.1.2 (2026-10-07): an app icon (three columns, the focused one blue, on light paper), drawn by Scripts/icon.swift, and the same columns in the menu bar.*
 - *1.2 (2026-10-22): each display has its own range of workspaces (D12, §3.11); ⌥⇧D sends the focused window to the next display instead of moving the workspace; the menu bar shows every display's workspace.*
 - *1.3 (2026-10-23): the settings window (§6.9), with a tab per part of config.toml, keys and rules included.*
+- *1.3.1 (2026-10-29): Pause puts every window fully on screen, strip columns partly past the edge included; resuming forgets what had focus before the pause; SIGUSR2 toggles Pause.*
