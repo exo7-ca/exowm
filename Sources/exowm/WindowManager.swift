@@ -69,9 +69,12 @@ final class WindowManager {
     private lazy var clock = DisplayClock { [weak self] time in self?.tick(time) }
     /// The ring around the focused window (DESIGN.md §6.7).
     private let border = FocusBorder()
-    /// The ⌥W workspace switcher (DESIGN.md §3.13), and the card picked while it's open.
+    /// The ⌥W workspace switcher (DESIGN.md §3.13) or ⌥Tab column switcher (§3.15), and the card
+    /// picked while it's open.
     private let switcher = SwitcherPanel()
     private var switcherSelection: Int?
+    private var switcherKind = SwitcherKind.workspaces
+    private var switcherCount = 0
     /// The modifiers held to open the switcher: letting go of them switches.
     private var switcherHold: CGEventFlags = []
     private var switcherWatch: Timer?
@@ -551,7 +554,7 @@ final class WindowManager {
         // straight to that workspace, and anything else closes it first (DESIGN.md §3.13).
         if switcherSelection != nil {
             switch command {
-            case let .switcher(forward):
+            case let .switcher(forward) where switcherKind == .workspaces, let .columnSwitcher(forward) where switcherKind == .columns:
                 moveInSwitcher(by: forward ? 1 : -1)
                 return
             case .focus(.left):
@@ -568,6 +571,13 @@ final class WindowManager {
         let endsPresentation = workspace.presented != nil && !command.keepsPresentation
         if endsPresentation { workspace.endPresentation() }
         defer { if endsPresentation { relayout() } }
+        // Widths can't be changed while a display shows every column full width: that ends first.
+        switch command {
+        case .cycleWidth, .adjustWidth, .toggleFullWidth:
+            if workspaces.isFullWidth(workspaces.active) { workspaces.toggleFullWidth() }
+        default:
+            break
+        }
         switch command {
         case let .focus(direction):
             workspace.focus(direction, wrap: settings.wrapFocus)
@@ -623,26 +633,53 @@ final class WindowManager {
         case .sendToNextDisplay:
             sendFocusedWindowToNextDisplay()
         case let .switcher(forward):
-            openSwitcher(forward: forward, key: key)
+            openSwitcher(.workspaces, forward: forward, key: key)
+        case let .columnSwitcher(forward):
+            openSwitcher(.columns, forward: forward, key: key)
+        case .toggleFullWidthDisplay:
+            workspaces.toggleFullWidth()
+            relayout()
+            Log.layout.info("full-width mode \(self.workspaces.isFullWidth(self.workspaces.active) ? "on" : "off", privacy: .public)")
         }
     }
 
     // MARK: Switcher
 
-    /// Opens the switcher on the focused display, with the workspace shown before this one picked, so a
-    /// quick tap and release goes back and forth (DESIGN.md §3.13). It stays open while `key`'s
-    /// modifiers are held (shift aside, which only moves back); letting go switches.
-    private func openSwitcher(forward: Bool, key: KeyBinding?) {
-        let count = workspaceCount
-        guard count > 1, let screen = screen(showing: workspaces.active) ?? mainScreen else { return }
-        let previous = workspaces.previous.flatMap { $0 < count && $0 != workspaces.active ? $0 : nil }
-        let selection = previous ?? (workspaces.active + (forward ? 1 : count - 1)) % count
+    enum SwitcherKind {
+        case workspaces
+        case columns
+    }
+
+    /// Opens a switcher on the focused display. It stays open while `key`'s modifiers are held (shift
+    /// aside, which only moves back); letting go switches. The workspace switcher starts on the
+    /// workspace shown before this one, so a quick tap and release goes back and forth (DESIGN.md
+    /// §3.13); the column switcher on the next column along the strip (§3.15).
+    private func openSwitcher(_ kind: SwitcherKind, forward: Bool, key: KeyBinding?) {
+        guard let screen = screen(showing: workspaces.active) ?? mainScreen else { return }
+        let cards: [SwitcherCard]
+        let selection: Int
+        switch kind {
+        case .workspaces:
+            let count = workspaceCount
+            guard count > 1 else { return }
+            let previous = workspaces.previous.flatMap { $0 < count && $0 != workspaces.active ? $0 : nil }
+            selection = previous ?? (workspaces.active + (forward ? 1 : count - 1)) % count
+            cards = switcherCards()
+        case .columns:
+            let count = workspace.columns.count
+            guard count > 1 else { return }
+            let current = workspace.selectedColumnIndex ?? 0
+            selection = (current + (forward ? 1 : count - 1)) % count
+            cards = columnCards()
+        }
+        switcherKind = kind
+        switcherCount = cards.count
         switcherSelection = selection
         let colour = border.settings.color
         switcher.show(
-            switcherCards(), selected: selection, icons: appIcons(),
+            cards, selected: selection, icons: appIcons(),
             accent: NSColor(srgbRed: colour.red, green: colour.green, blue: colour.blue, alpha: 1),
-            in: ScreenGeometry.appKitFrame(screen.visibleFrame)
+            in: ScreenGeometry.appKitFrame(screen.visibleFrame), cardAspect: kind == .columns ? 1 : nil
         )
         let held = key?.modifiers.subtracting(.shift) ?? []
         switcherHold = Self.eventFlags(held)
@@ -662,22 +699,33 @@ final class WindowManager {
     }
 
     private func moveInSwitcher(by step: Int) {
-        guard let selection = switcherSelection else { return }
-        let count = workspaceCount
+        guard let selection = switcherSelection, switcherCount > 0 else { return }
+        let count = switcherCount
         let next = ((selection + step) % count + count) % count
         switcherSelection = next
         switcher.select(next)
     }
 
-    /// Switches to the card picked, or to `index` (a click).
+    /// Goes to the card picked, or to `index` (a click): its workspace, or its column's window that
+    /// last had focus.
     private func chooseInSwitcher(_ index: Int? = nil) {
         guard let selection = index ?? switcherSelection else { return }
+        let kind = switcherKind
         closeSwitcher()
-        if selection != workspaces.active { switchWorkspace(to: selection) }
+        switch kind {
+        case .workspaces:
+            if selection != workspaces.active { switchWorkspace(to: selection) }
+        case .columns:
+            guard workspace.columns.indices.contains(selection), let window = workspace.columns[selection].activeWindow else { return }
+            workspace.select(window)
+            relayout()
+            focusSelection()
+        }
     }
 
     private func closeSwitcher() {
         switcherSelection = nil
+        switcherCount = 0
         switcherHold = []
         switcherWatch?.invalidate()
         switcherWatch = nil
@@ -719,6 +767,20 @@ final class WindowManager {
             return SwitcherCard(
                 index: index, title: workspaceLabels[index].map { "\(index + 1)  \($0)" } ?? "\(index + 1)", status: status,
                 miniature: Miniature.of(space, area: area, settings: settings, minimumWidths: minimumWidths), isEmpty: count == 0
+            )
+        }
+    }
+
+    /// One card per column of the workspace, in strip order: its windows as their apps' icons, the
+    /// title of the one that last had focus, and its app.
+    private func columnCards() -> [SwitcherCard] {
+        workspace.columns.enumerated().map { index, column in
+            let window = column.activeWindow
+            let app = window.flatMap { appNames[$0] } ?? ""
+            let title = window.flatMap { identities[$0]?.title }.flatMap { $0.isEmpty ? nil : $0 } ?? app
+            let apps = column.windows.compactMap { appNames[$0] }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            return SwitcherCard(
+                index: index, title: title, status: apps.joined(separator: ", "), miniature: Miniature.of(column), isEmpty: false
             )
         }
     }
@@ -869,13 +931,17 @@ final class WindowManager {
             let shown = display != nil
             let area = (display ?? main).visibleFrame
             let avoiding = others(than: display ?? main)
+            // A display in full-width mode shows every column full width; their own widths stay.
+            let wide = workspaces.isFullWidth(index)
             if shown {
                 workspaces.modify(index) {
-                    $0.scrollOffset = Layout.revealOffset(for: $0, area: area, settings: settings, minimumWidths: minimumWidths)
+                    let laidOut = wide ? $0.widened() : $0
+                    $0.scrollOffset = Layout.revealOffset(for: laidOut, area: area, settings: settings, minimumWidths: minimumWidths)
                 }
             }
+            let space = workspaces.spaces[index]
             for (window, frame) in Layout.frames(
-                for: workspaces.spaces[index], area: area, settings: settings, minimumWidths: minimumWidths
+                for: wide ? space.widened() : space, area: area, settings: settings, minimumWidths: minimumWidths
             ) {
                 let placement = Layout.placement(frame, area: area, avoiding: avoiding)
                 let target = shown ? placement : Layout.hidden(placement, area: area, avoiding: avoiding)

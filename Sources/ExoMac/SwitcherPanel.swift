@@ -4,7 +4,7 @@
 import AppKit
 import ExoCore
 
-/// One workspace in the switcher.
+/// One workspace, or one column, in a switcher.
 public struct SwitcherCard: Sendable {
     public let index: Int
     /// The number, and the label if there is one.
@@ -36,13 +36,17 @@ public final class SwitcherPanel {
 
     public init() {}
 
-    /// Shows `cards` in the middle of `area` (a display's visible frame, in AppKit coordinates).
-    public func show(_ cards: [SwitcherCard], selected: Int, icons: [pid_t: NSImage], accent: NSColor, in area: CGRect) {
+    /// Shows `cards` in the middle of `area` (a display's visible frame, in AppKit coordinates), in
+    /// the display's proportions or `cardAspect` (height over width).
+    public func show(
+        _ cards: [SwitcherCard], selected: Int, icons: [pid_t: NSImage], accent: NSColor, in area: CGRect, cardAspect: CGFloat? = nil
+    ) {
         view.cards = cards
         view.selected = selected
         view.icons = icons
         view.accent = accent
-        let size = view.layout(maxWidth: area.width * 0.92, screenAspect: area.height / max(area.width, 1))
+        view.iconSide = cardAspect == nil ? 30 : 48
+        let size = view.layout(maxWidth: area.width * 0.92, screenAspect: cardAspect ?? area.height / max(area.width, 1))
         let panel = panel ?? makePanel()
         panel.setFrame(
             CGRect(x: (area.midX - size.width / 2).rounded(), y: (area.midY - size.height / 2).rounded(), width: size.width, height: size.height),
@@ -98,6 +102,8 @@ private final class SwitcherView: NSView {
     var selected = 0
     var icons: [pid_t: NSImage] = [:]
     var accent = NSColor.controlAccentColor
+    /// The largest an app icon gets in a window's tile.
+    var iconSide: CGFloat = 30
     var onClick: ((Int) -> Void)?
     private var cardRects: [CGRect] = []
 
@@ -143,7 +149,7 @@ private final class SwitcherView: NSView {
             guard tileRect.width > 2, tileRect.height > 2 else { continue }
             NSColor.white.withAlphaComponent(0.2).setFill()
             NSBezierPath(roundedRect: tileRect, xRadius: 3, yRadius: 3).fill()
-            let side = min(30, tileRect.width - 6, tileRect.height - 6)
+            let side = min(iconSide, tileRect.width - 6, tileRect.height - 6)
             if side >= 10, let icon = icons[tile.window.pid] {
                 icon.draw(
                     in: CGRect(x: tileRect.midX - side / 2, y: tileRect.midY - side / 2, width: side, height: side),

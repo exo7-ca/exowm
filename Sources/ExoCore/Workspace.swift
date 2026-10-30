@@ -188,6 +188,16 @@ public struct Workspace: Equatable, Codable, Sendable {
         }
     }
 
+    /// The same workspace with every column at full width, as a display in full-width mode shows it
+    /// (DESIGN.md §3.14). The columns' own widths stay untouched.
+    public func widened() -> Workspace {
+        var wide = self
+        for index in wide.columns.indices {
+            wide.columns[index].width = 1
+        }
+        return wide
+    }
+
     // MARK: Focus
 
     /// Focusing another column ends centring; focusing another window ends presentation.

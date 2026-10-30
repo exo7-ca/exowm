@@ -14,6 +14,21 @@ public struct Miniature: Equatable, Sendable {
     public let tiles: [Tile]
     public let viewport: CGRect
 
+    /// One column for the ⌥Tab column switcher (DESIGN.md §3.15): its windows stacked top to bottom,
+    /// as tall as their share of the column, the whole column in view.
+    public static func of(_ column: Column) -> Miniature {
+        let gap = 0.03
+        let total = column.windows.map(column.weight(of:)).reduce(0, +)
+        let room = 1 - gap * Double(max(column.windows.count - 1, 0))
+        var top = 0.0
+        let tiles = column.windows.map { window in
+            let height = total > 0 ? room * column.weight(of: window) / total : 0
+            defer { top += height + gap }
+            return Tile(window: window, frame: CGRect(x: 0, y: top, width: 1, height: height))
+        }
+        return Miniature(tiles: tiles, viewport: CGRect(x: 0, y: 0, width: 1, height: 1))
+    }
+
     /// The workspace laid out on `area` as it would be, but whole: a strip wider than the screen is
     /// shrunk to fit, and the viewport marks what's on screen. A presentation is left out.
     public static func of(

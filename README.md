@@ -2,7 +2,7 @@
 
 A personal scrolling window manager for macOS. Windows live on an endless strip of columns, each holding 1–3 windows. [DESIGN.md](DESIGN.md) has the full design.
 
-**Status: 1.3.1.** exowm lays out windows as a scrolling strip of columns, each holding 1–3 windows, on nine workspaces shared out between your displays. Windows glide into place on springs, and a ring marks the focused window.
+**Status: 1.4.** exowm lays out windows as a scrolling strip of columns, each holding 1–3 windows, on nine workspaces shared out between your displays. Windows glide into place on springs, and a ring marks the focused window.
 
 | Key | Action |
 |---|---|
@@ -16,6 +16,7 @@ A personal scrolling window manager for macOS. Windows live on an endless strip 
 | ⌥. / ⌥, | Next / previous width: 1/3, 1/2, 2/3 |
 | ⌥= / ⌥- | Column width ±10 % |
 | ⌥⇧F | Toggle full width |
+| ⌃⌥F | Every column on this display full width, or each at its own width again (remembered per display) |
 | ⌥C | Centre the column on screen; again to scroll back |
 | ⌥V | Present the window alone in the middle; again to put everything back |
 | ⌥⇧= / ⌥⇧- | Window taller / shorter |
@@ -27,6 +28,7 @@ A personal scrolling window manager for macOS. Windows live on an endless strip 
 | ⌥D | Focus the next display |
 | ⌥⇧D | Send the window to the next display, and follow it |
 | ⌥W | Workspace switcher: hold ⌥, tap W to move on (⇧W back), let go to switch |
+| ⌥Tab | Column switcher: hold ⌥, tap Tab to move along the strip (⇧Tab back), let go to go there |
 
 A column holds at most 3 windows; stacking into a full one makes the focus ring blink. Scrolling, moving, stacking and resizing glide, in about a third of a second; switching workspaces is instant. `[animation]` in the config tunes the springs or turns them off, and so does macOS's Reduce Motion setting. `[border]` sets the ring's width and colour, or turns it off. The menu-bar item shows the current workspace (a label from the config, or its number) and switches workspaces from its menu; focusing a window on another workspace, by clicking it or with ⌘-Tab, switches there. With several displays, each has its own workspaces, shared out left to right (with two, 1–4 on the left and 5–9 on the right), and shows one of them: ⌥1–9 shows a workspace on its own display and takes you there. The menu-bar item then shows every display's workspace, left to right.
 

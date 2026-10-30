@@ -31,6 +31,10 @@ public enum Command: Hashable, Sendable {
     case sendToNextDisplay
     /// Open the workspace switcher, or move along its cards (DESIGN.md §3.13).
     case switcher(forward: Bool)
+    /// Open the column switcher, or move along its cards (DESIGN.md §3.15).
+    case columnSwitcher(forward: Bool)
+    /// Every column of the focused display at full width, or at its own width again (DESIGN.md §3.14).
+    case toggleFullWidthDisplay
 
     /// Whether a presentation keeps running through this command: only its own toggle, switching
     /// workspaces and focusing another display do. Any other command ends it first, then does its job
@@ -76,6 +80,8 @@ public enum CommandCatalog {
         Entry(name: "focus.right", command: .focus(.right), defaultKey: "opt+right", summary: "focus the column to the right"),
         Entry(name: "focus.up", command: .focus(.up), defaultKey: "opt+up", summary: "focus the window above"),
         Entry(name: "focus.down", command: .focus(.down), defaultKey: "opt+down", summary: "focus the window below"),
+        Entry(name: "column.switcher", command: .columnSwitcher(forward: true), defaultKey: "opt+tab", summary: "the workspace's columns at a glance: hold the modifier, tap to move on, let go to go there"),
+        Entry(name: "column.switcher-back", command: .columnSwitcher(forward: false), defaultKey: "opt+shift+tab", summary: "the column switcher, moving back"),
         Entry(name: "move.left", command: .moveWindow(.left), defaultKey: "opt+shift+left", summary: "stack a lone window, or pop a stacked one"),
         Entry(name: "move.right", command: .moveWindow(.right), defaultKey: "opt+shift+right", summary: "stack a lone window, or pop a stacked one"),
         Entry(name: "move.up", command: .moveWindow(.up), defaultKey: "opt+shift+up", summary: "move the window up its stack"),
@@ -91,6 +97,7 @@ public enum CommandCatalog {
         Entry(name: "width.grow", command: .adjustWidth(0.1), defaultKey: "opt+=", summary: "column 10 % wider"),
         Entry(name: "width.shrink", command: .adjustWidth(-0.1), defaultKey: "opt+-", summary: "column 10 % narrower"),
         Entry(name: "width.full", command: .toggleFullWidth, defaultKey: "opt+shift+f", summary: "toggle full width"),
+        Entry(name: "width.full-display", command: .toggleFullWidthDisplay, defaultKey: "ctrl+opt+f", summary: "every column on this display full width, or each at its own width again"),
         Entry(name: "height.grow", command: .adjustHeight(0.1), defaultKey: "opt+shift+=", summary: "window taller"),
         Entry(name: "height.shrink", command: .adjustHeight(-0.1), defaultKey: "opt+shift+-", summary: "window shorter"),
         Entry(name: "height.reset", command: .resetHeight, defaultKey: "ctrl+opt+r", summary: "reset the window's height"),
@@ -192,6 +199,9 @@ extension CommandCatalog.Entry {
         case "move.right": return "Move the window right"
         case "workspace.switcher": return "Workspace switcher"
         case "workspace.switcher-back": return "Workspace switcher, backwards"
+        case "column.switcher": return "Column switcher"
+        case "column.switcher-back": return "Column switcher, backwards"
+        case "width.full-display": return "Every column full width"
         case "column.center": return "Centre the column"
         case "present": return "Present the window"
         default: return summary.prefix(1).uppercased() + summary.dropFirst()
@@ -202,7 +212,7 @@ extension CommandCatalog.Entry {
     public var group: String {
         let parts = name.split(separator: ".")
         switch (parts.first ?? "", parts.count > 1 ? parts[1] : "") {
-        case ("focus", _): return "Focus"
+        case ("focus", _), ("column", "switcher"), ("column", "switcher-back"): return "Focus"
         case ("move", _), ("column", "left"), ("column", "right"): return "Move"
         case ("stack", _), ("pop", _): return "Stack"
         case ("width", _), ("height", _): return "Size"

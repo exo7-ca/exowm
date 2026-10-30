@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** 1.3.1 · 2026-10-29 · living document · M0–M9 done, plus the ⌥W switcher
+> **Status:** 1.4 · 2026-10-30 · living document · M0–M9 done, plus the ⌥W switcher
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -234,6 +234,22 @@ Added after 1.0 (2026-09-30). ⌥W shows every workspace at a glance, like ⌘-T
 - Picking a workspace on another display goes there, like ⌥N (§3.11).
 - The switcher never takes keyboard focus from the window in use: exowm's own keys drive it, and it notices ⌥ being let go by watching the modifier keys.
 
+### 3.14 Full-width mode
+
+Added on 2026-10-30, for small, low-resolution displays (the office's), where half a screen is too narrow to work in. ⌃⌥F shows every column of the focused display full width, and again gives each its own width back.
+
+- **A way of showing, not a resize:** columns keep their own widths; the layout just draws each one full width while the mode is on, so turning it off puts every width back exactly. New windows get their usual width too, ready for when it's off. Stacks stay stacked.
+- **It belongs to the display:** every workspace on it (its range, §3.11) shows full width, and the display remembers it, across restarts and unplugging: turn it on once on the office display, and it's on whenever that display is plugged in, while the LG keeps its widths.
+- The width keys (⌥. ⌥, ⌥= ⌥- ⌥⇧F) turn it off first, then change the width: a width you can't see change would be confusing.
+
+### 3.15 Column switcher
+
+Added on 2026-10-30. ⌥Tab goes along the columns of the workspace you're on, like the ⌥W switcher does workspaces (§3.13), and works the same way: hold ⌥, tap Tab to move on (⇧Tab back, or ⌥← / ⌥→), let go to go there; Esc cancels, Return or a click goes.
+
+- **Strip order:** the cards are the columns left to right, starting on the next one along (the previous one with ⇧). Most recently used order was the other option; ⌥← and ⌥→ cover the strip one step at a time, and the switcher shows it all at once.
+- **One card per column:** its windows stacked as their apps' icons, the title of the one that last had focus, and its apps. Going to a column focuses that window, as ⌥← and ⌥→ do.
+- **No screenshots,** for the same reasons as the workspace switcher: the Screen Recording permission, and parked windows that stop drawing.
+
 ---
 
 ## 4. Commands and default keys
@@ -265,6 +281,8 @@ The defaults copy today's OmniWM bindings (muscle memory), plus ChainYourMac-sty
 | Move workspace to next display | ⌥⇧D | The two displays swap workspaces; focus goes along |
 | Send window to next display | — | Focus follows it |
 | Workspace switcher | ⌥W (⌥⇧W backwards) | Hold ⌥, tap to move on, let go to switch (§3.13) |
+| Column switcher | ⌥Tab (⌥⇧Tab backwards) | The workspace's columns in strip order; hold ⌥, tap to move on, let go to go there (§3.15) |
+| Full-width mode | ⌃⌥F | Every column of the focused display full width, or their own widths again; remembered per display (§3.14) |
 | Toggle tabbed | ⌥T | v2 |
 | Toggle floating | — | |
 | Raise floating windows | ⌥⇧R | |
@@ -675,3 +693,4 @@ None right now.
 - *1.2 (2026-10-22): each display has its own range of workspaces (D12, §3.11); ⌥⇧D sends the focused window to the next display instead of moving the workspace; the menu bar shows every display's workspace.*
 - *1.3 (2026-10-23): the settings window (§6.9), with a tab per part of config.toml, keys and rules included.*
 - *1.3.1 (2026-10-29): Pause puts every window fully on screen, strip columns partly past the edge included; resuming forgets what had focus before the pause; SIGUSR2 toggles Pause.*
+- *1.4 (2026-10-30): full-width mode, ⌃⌥F (§3.14), and the ⌥Tab column switcher (§3.15).*

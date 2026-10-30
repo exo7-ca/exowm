@@ -24,11 +24,13 @@ public struct Workspaces: Equatable, Codable, Sendable {
     private var recent = Array(0 ..< Workspaces.count)
     /// How many workspaces the keys offer: the ones shared out between the displays.
     private var limit = Workspaces.count
+    /// The displays showing every column at full width (DESIGN.md §3.14), connected or not.
+    public private(set) var fullWidth: Set<DisplayID> = []
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case spaces, active, previous, floating, recent
+        case spaces, active, previous, floating, recent, fullWidth
     }
 
     public init(from decoder: any Decoder) throws {
@@ -40,6 +42,7 @@ public struct Workspaces: Equatable, Codable, Sendable {
         // Saved before 1.2, or not a full order: the active one first, then in order.
         let recent = try container.decodeIfPresent([Int].self, forKey: .recent) ?? []
         self.recent = recent.sorted() == Array(0 ..< Workspaces.count) ? recent : [active] + (0 ..< Workspaces.count).filter { $0 != active }
+        fullWidth = try container.decodeIfPresent(Set<DisplayID>.self, forKey: .fullWidth) ?? []
     }
 
     /// Saves which workspaces were on screen as the order they were used in: which displays are
@@ -51,6 +54,7 @@ public struct Workspaces: Equatable, Codable, Sendable {
         try container.encodeIfPresent(previous, forKey: .previous)
         try container.encode(floating, forKey: .floating)
         try container.encode(recent, forKey: .recent)
+        try container.encode(fullWidth, forKey: .fullWidth)
     }
 
     public var current: Workspace {
@@ -109,6 +113,20 @@ public struct Workspaces: Equatable, Codable, Sendable {
     /// The display workspace `index` belongs on.
     public func home(of index: Int) -> DisplayID? {
         displays.first { range(of: $0).contains(index) }
+    }
+
+    /// Whether workspace `index` is laid out with every column at full width: its display is in
+    /// full-width mode, the one showing it or, while it's hidden, the one it belongs on.
+    public func isFullWidth(_ index: Int) -> Bool {
+        guard let display = display(showing: index) ?? home(of: index) else { return false }
+        return fullWidth.contains(display)
+    }
+
+    /// ⌃⌥F: the focused display's columns all go full width, or back to their own widths. The display
+    /// remembers it, for next time it's connected.
+    public mutating func toggleFullWidth() {
+        guard let focusedDisplay else { return }
+        if fullWidth.remove(focusedDisplay) == nil { fullWidth.insert(focusedDisplay) }
     }
 
     /// ⌥N (DESIGN.md §3.11): the workspace shows on its own display, which gets focus.
@@ -226,6 +244,7 @@ public struct Workspaces: Equatable, Codable, Sendable {
         restored.active = active
         restored.previous = previous
         restored.recent = recent
+        restored.fullWidth = fullWidth
         var placed = Set<WindowID>()
         for index in spaces.indices {
             let kept = tiled.filter { spaces[index].contains($0) }
