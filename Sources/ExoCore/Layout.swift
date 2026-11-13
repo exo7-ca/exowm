@@ -44,6 +44,9 @@ public enum Layout {
         let starts = columnStarts(widths, gap: gap)
         let stripWidth = (starts.last ?? 0) + (widths.last ?? 0)
 
+        if let ring = ringLength(settings, stripWidth: stripWidth, room: room) {
+            return ringRevealOffset(for: workspace, widths: widths, starts: starts, ring: ring, room: room, settings: settings)
+        }
         let maxOffset = max(stripWidth - room, 0)
         var offset = min(max(workspace.scrollOffset, 0), maxOffset)
         if let selected = workspace.selectedColumnIndex {
@@ -136,10 +139,14 @@ public enum Layout {
 
         let widths = columnWidths(workspace, areaWidth: area.width, gap: gap, minimumWidths: minimumWidths)
         let starts = columnStarts(widths, gap: gap)
+        let room = area.width - 2 * gap
+        let ring = ringLength(settings, stripWidth: (starts.last ?? 0) + (widths.last ?? 0), room: room)
         var frames: [WindowID: CGRect] = [:]
         for (index, column) in workspace.columns.enumerated() {
+            let start = ring.map { ringStart(starts[index], width: widths[index], offset: workspace.scrollOffset, ring: $0, room: room) }
+                ?? starts[index] - workspace.scrollOffset
             let frame = rounded(CGRect(
-                x: area.minX + gap + starts[index] - workspace.scrollOffset,
+                x: area.minX + gap + start,
                 y: area.minY + gap,
                 width: widths[index],
                 height: area.height - 2 * gap
@@ -227,6 +234,60 @@ public enum Layout {
                 max(width, minimumWidths[window] ?? 0)
             }
         }
+    }
+
+    // MARK: Circular strip
+
+    /// The length of the ring when the workspace's strip is one (DESIGN.md §3.4), for animations: a
+    /// column that crossed the seam glides in from the side it's on now, not across the screen.
+    public static func ringLength(
+        for workspace: Workspace, area: CGRect, settings: LayoutSettings, minimumWidths: [WindowID: Double] = [:]
+    ) -> Double? {
+        guard !fillsWorkingArea(workspace, settings) else { return nil }
+        let area = area.insetBy(dx: settings.outerGap, dy: settings.outerGap)
+        let widths = columnWidths(workspace, areaWidth: area.width, gap: settings.gap, minimumWidths: minimumWidths)
+        let stripWidth = (columnStarts(widths, gap: settings.gap).last ?? 0) + (widths.last ?? 0)
+        return ringLength(settings, stripWidth: stripWidth, room: area.width - 2 * settings.gap)
+    }
+
+    /// How far round the ring goes, the gap from the last column back to the first included, when the
+    /// strip is a ring: circular, and wider than the screen. A strip that fits never scrolls.
+    private static func ringLength(_ settings: LayoutSettings, stripWidth: Double, room: Double) -> Double? {
+        settings.circular && stripWidth > room + 0.5 ? stripWidth + settings.gap : nil
+    }
+
+    /// Where a column starts on screen, from the left of the room for columns, when the strip is a
+    /// ring at `offset`: the copy of it nearest the middle of the screen. The seam sits opposite,
+    /// so the columns after the ones on screen wait on the right, those before them on the left.
+    private static func ringStart(_ start: Double, width: Double, offset: Double, ring: Double, room: Double) -> Double {
+        let centre = start + width / 2 - offset
+        let lowest = room / 2 - ring / 2
+        return centre - ring * ((centre - lowest) / ring).rounded(.down) - width / 2
+    }
+
+    /// The reveal offset on a ring: the selected column shown fully, by scrolling as little as possible
+    /// whichever way is shorter round the ring, or centred. No end to stop at. Always between 0 and
+    /// the ring's length.
+    private static func ringRevealOffset(
+        for workspace: Workspace, widths: [Double], starts: [Double], ring: Double, room: Double, settings: LayoutSettings
+    ) -> Double {
+        var offset = workspace.scrollOffset
+        if let selected = workspace.selectedColumnIndex {
+            let width = widths[selected]
+            let start = ringStart(starts[selected], width: width, offset: offset, ring: ring, room: room)
+            if width >= room {
+                // Showing the left edge wins when a column is wider than the screen.
+                offset += start
+            } else if workspace.isCentered || settings.reveal == .center {
+                offset += start + width / 2 - room / 2
+            } else if start < 0 {
+                offset += start
+            } else if start + width > room {
+                offset += start + width - room
+            }
+        }
+        let wrapped = offset.truncatingRemainder(dividingBy: ring)
+        return wrapped < 0 ? wrapped + ring : wrapped
     }
 
     /// Each column's left edge in strip coordinates: 0, then previous start + width + gap.

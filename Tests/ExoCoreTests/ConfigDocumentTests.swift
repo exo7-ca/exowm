@@ -14,6 +14,7 @@ private func everything() -> ConfigDocument {
     document.maxWindowsPerColumn = 2
     document.reveal = "center"
     document.wrapFocus = false
+    document.circular = true
     document.singleWindow = "keep"
     document.presentationWidth = 0.8
     document.animationEnabled = false

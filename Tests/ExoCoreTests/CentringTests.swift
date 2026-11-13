@@ -8,7 +8,8 @@ import Testing
 
 /// The LG's visible frame below a 30-pt menu bar, as in LayoutTests.
 private let lg = CGRect(x: 0, y: 30, width: 3008, height: 1662)
-private let settings = LayoutSettings()
+/// The straight strip of DESIGN.md §5: the circular one has its own tests.
+private let settings = LayoutSettings(circular: false)
 
 private func window(_ number: UInt32) -> WindowID {
     WindowID(pid: 1, number: number)

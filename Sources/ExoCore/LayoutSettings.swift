@@ -21,6 +21,9 @@ public struct LayoutSettings: Equatable, Sendable {
     public var reveal: RevealMode
     /// Focusing past the last column goes to the first one, and back.
     public var wrapFocus: Bool
+    /// A strip wider than the screen is a ring: past the last column comes the first, and scrolling
+    /// never runs into an end (DESIGN.md §3.4). Focus always wraps then.
+    public var circular: Bool
     /// A workspace holding a single window shows it over the whole working area.
     public var singleWindowFill: Bool
     /// The most windows a column can stack (DESIGN.md D7).
@@ -35,6 +38,7 @@ public struct LayoutSettings: Equatable, Sendable {
         defaultWidth: Double = 1.0 / 2,
         reveal: RevealMode = .minimal,
         wrapFocus: Bool = true,
+        circular: Bool = true,
         singleWindowFill: Bool = true,
         maxWindowsPerColumn: Int = 3,
         presentationWidth: Double = 2.0 / 3
@@ -45,6 +49,7 @@ public struct LayoutSettings: Equatable, Sendable {
         self.defaultWidth = defaultWidth
         self.reveal = reveal
         self.wrapFocus = wrapFocus
+        self.circular = circular
         self.singleWindowFill = singleWindowFill
         self.maxWindowsPerColumn = maxWindowsPerColumn
         self.presentationWidth = presentationWidth

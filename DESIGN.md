@@ -115,6 +115,7 @@ These are checked after every state change in debug builds; a violation is a bug
 - A strip narrower than the display is left-aligned.
 - A workspace with a single window fills the working area (`single_window = "fill"`, from OmniWM's `singleWindowFit`).
 - Focus wraps from the last column to the first and back (OmniWM's `infiniteLoop = true`).
+- **Circular strip** (`circular = true`, the default since 2026-11-12; `false` brings back the old way): wrapping focus on a long strip used to rewind it, scrolling all the way back to the start. A strip wider than the screen can be a ring instead: past the last column comes the first, after a gap like any other, so going right keeps scrolling right. There is no end to stop at; the strip scrolls the shorter way round, and the seam sits opposite the screen, so the columns after the ones on screen wait on the right and those before them on the left. A column that crossed the seam glides in from the side it's on now. A strip that fits on screen never scrolls, so it stays as it is. Focus always wraps on a ring.
 
 ### 3.5 Focus
 

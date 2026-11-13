@@ -580,7 +580,7 @@ final class WindowManager {
         }
         switch command {
         case let .focus(direction):
-            workspace.focus(direction, wrap: settings.wrapFocus)
+            workspace.focus(direction, wrap: settings.wrapFocus || settings.circular)
             relayout()
             focusSelection()
         case let .moveColumn(direction):
@@ -939,10 +939,9 @@ final class WindowManager {
                     $0.scrollOffset = Layout.revealOffset(for: laidOut, area: area, settings: settings, minimumWidths: minimumWidths)
                 }
             }
-            let space = workspaces.spaces[index]
-            for (window, frame) in Layout.frames(
-                for: wide ? space.widened() : space, area: area, settings: settings, minimumWidths: minimumWidths
-            ) {
+            let space = wide ? workspaces.spaces[index].widened() : workspaces.spaces[index]
+            let ring = Layout.ringLength(for: space, area: area, settings: settings, minimumWidths: minimumWidths)
+            for (window, frame) in Layout.frames(for: space, area: area, settings: settings, minimumWidths: minimumWidths) {
                 let placement = Layout.placement(frame, area: area, avoiding: avoiding)
                 let target = shown ? placement : Layout.hidden(placement, area: area, avoiding: avoiding)
                 let previous = strip[window]
@@ -954,7 +953,12 @@ final class WindowManager {
                 targets[window] = target
                 settled[window] = nil
                 lastWrite[window] = .now
-                if animate, shown, let previous {
+                if animate, shown, var previous {
+                    // On a ring, a column that crossed the seam comes in from the side it's on now.
+                    if let ring, abs(frame.minX - previous.minX) > ring / 2 {
+                        previous.origin.x += frame.minX > previous.minX ? ring : -ring
+                        motion.stop(window)
+                    }
                     glide(window, element: element, from: previous, to: frame, at: now, in: area, avoiding: avoiding)
                 } else {
                     motion.stop(window)

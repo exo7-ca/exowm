@@ -64,6 +64,11 @@ struct LayoutTab: View {
                     .pickerStyle(.segmented)
                     .fixedSize()
                 }
+                SettingRow("Circular strip", model, \.circular) {
+                    Toggle("Circular strip", isOn: model.value(\.circular, default: defaults.circular))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
                 SettingRow("Focus wraps around the strip", model, \.wrapFocus) {
                     Toggle("Focus wraps around the strip", isOn: model.value(\.wrapFocus, default: defaults.wrapFocus))
                         .labelsHidden()

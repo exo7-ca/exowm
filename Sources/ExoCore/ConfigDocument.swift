@@ -15,6 +15,7 @@ public struct ConfigDocument: Equatable, Sendable {
     /// "minimal" or "center".
     public var reveal: String?
     public var wrapFocus: Bool?
+    public var circular: Bool?
     /// "fill" or "keep".
     public var singleWindow: String?
     public var presentationWidth: Double?
@@ -100,6 +101,7 @@ public struct ConfigDocument: Equatable, Sendable {
             setting("max_windows_per_column", maxWindowsPerColumn.map(String.init), default: "3", nil),
             setting("reveal", reveal.map(Self.quoted), default: "\"minimal\"", "\"minimal\" scrolls as little as possible, \"center\" centres"),
             setting("wrap_focus", wrapFocus.map(String.init), default: "true", "focus wraps from the last column to the first"),
+            setting("circular", circular.map(String.init), default: "true", "a strip wider than the screen is a ring: no scrolling back to the start"),
             setting("single_window", singleWindow.map(Self.quoted), default: "\"fill\"", "a lone window fills the screen (\"fill\"), or not (\"keep\")"),
             setting("presentation_width", presentationWidth.map(Self.number), default: "0.6667", "the window ⌥V shows alone, in the middle"),
             "",

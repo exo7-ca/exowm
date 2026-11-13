@@ -72,6 +72,7 @@ extension ConfigDocument {
             document.maxWindowsPerColumn = layout.maxWindowsPerColumn
             document.reveal = layout.reveal
             document.wrapFocus = layout.wrapFocus
+            document.circular = layout.circular
             document.singleWindow = layout.singleWindow
             document.presentationWidth = layout.presentationWidth
         }
@@ -193,7 +194,7 @@ private struct ConfigFile: Decodable {
 
 private struct LayoutSection: Decodable {
     static let known: Set = [
-        "gap", "outer_gap", "width_presets", "default_width", "max_windows_per_column", "reveal", "wrap_focus",
+        "gap", "outer_gap", "width_presets", "default_width", "max_windows_per_column", "reveal", "wrap_focus", "circular",
         "single_window", "presentation_width", "tab_bar_height",
     ]
 
@@ -204,6 +205,7 @@ private struct LayoutSection: Decodable {
     var maxWindowsPerColumn: Int?
     var reveal: String?
     var wrapFocus: Bool?
+    var circular: Bool?
     var singleWindow: String?
     var presentationWidth: Double?
     var unknownKeys: [String]
@@ -217,6 +219,7 @@ private struct LayoutSection: Decodable {
         maxWindowsPerColumn = try container.value("max_windows_per_column")
         reveal = try container.value("reveal")
         wrapFocus = try container.value("wrap_focus")
+        circular = try container.value("circular")
         singleWindow = try container.value("single_window")
         presentationWidth = try container.value("presentation_width")
         unknownKeys = container.unknownKeys(known: Self.known, prefix: "layout.")
@@ -259,6 +262,9 @@ private struct LayoutSection: Decodable {
         }
         if let wrapFocus {
             settings.wrapFocus = wrapFocus
+        }
+        if let circular {
+            settings.circular = circular
         }
         switch singleWindow {
         case nil: break
