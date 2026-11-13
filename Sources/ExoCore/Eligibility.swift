@@ -21,6 +21,7 @@ public enum WindowDisposition: Sendable, Equatable {
         case dialogLike = "no full screen or minimize, like a dialog"
         case notResizable = "not resizable"
         case rule = "a rule"
+        case chosen = "floated with ⌥T"
     }
 
     public var label: String {

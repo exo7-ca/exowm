@@ -140,6 +140,13 @@ final class WindowManager {
     private var renamed: [WindowID: WindowID] = [:]
     /// Each window's app and title, saved with the layout to recognise it after its app restarts.
     private var identities: [WindowID: SavedWindow] = [:]
+    /// Floating windows ⌥F tucked away, by workspace: parked until ⌥F again, or their app is
+    /// brought forward (DESIGN.md §3.17).
+    private var tucked: [Int: Set<WindowID>] = [:]
+    /// Floating windows, the one focused most recently last.
+    private var floatOrder: [WindowID] = []
+    /// Windows ⌥T moved between floating and tiled, against how exowm classes them: true floats.
+    private var chosenFloating: [WindowID: Bool] = [:]
     /// What each window was when it arrived, for matching rules again later, like rebalancing.
     private var snapshots: [WindowID: WindowSnapshot] = [:]
     /// The width in points last chosen for each app with the width keys, by bundle ID (DESIGN.md §3.16).
@@ -280,7 +287,7 @@ final class WindowManager {
                 ($0.snapshot.frame.minX, $0.snapshot.windowID) < ($1.snapshot.frame.minX, $1.snapshot.windowID)
             }
             for window in ordered {
-                switch Eligibility.classify(window.snapshot, rules: self.rules) {
+                switch self.classify(window) {
                 case .tile: tiled.append(window)
                 case .float: floating.append(window)
                 case .ignore: continue
@@ -394,6 +401,7 @@ final class WindowManager {
         identities = [:]
         snapshots = [:]
         rebalanced = nil
+        tucked = [:]
         motion.stopAll()
         clock.stop()
         targets = [:]
@@ -651,10 +659,146 @@ final class WindowManager {
             openSwitcher(.columns, forward: forward, key: key)
         case .rebalance:
             rebalance()
+        case .toggleFloating:
+            toggleFloating()
+        case .floatingWindows:
+            showOrTuckFloatingWindows()
         case .toggleFullWidthDisplay:
             workspaces.toggleFullWidth()
             relayout()
             Log.layout.info("full-width mode \(self.workspaces.isFullWidth(self.workspaces.active) ? "on" : "off", privacy: .public)")
+        }
+    }
+
+    // MARK: Floating windows
+
+    /// How exowm classes a window, unless ⌥T chose otherwise for it.
+    private func classify(_ window: DiscoveredWindow) -> WindowDisposition {
+        let disposition = Eligibility.classify(window.snapshot, rules: rules)
+        guard let float = chosenFloating[window.id] else { return disposition }
+        switch disposition {
+        case .tile, .float: return float ? .float(.chosen) : .tile
+        case .ignore: return disposition
+        }
+    }
+
+    /// ⌥T (DESIGN.md §3.17): the focused window leaves the strip and floats in the middle of the
+    /// screen, or a floating one joins the strip as a new column. exowm keeps to that choice while
+    /// the window is around.
+    private func toggleFloating() {
+        guard let window = lastFocused ?? workspace.selection, workspaces.index(of: window) == workspaces.active else { return }
+        let active = workspaces.active
+        forgetPlacement(of: window)
+        if workspaces.isFloating(window) {
+            tucked[active]?.remove(window)
+            floatingFrames[window] = nil
+            workspaces.remove(window)
+            workspaces.addTiled(window, to: active, width: snapshots[window].flatMap { rules.effects(for: $0).width } ?? settings.defaultWidth)
+            chosenFloating[window] = false
+            workspace.select(window)
+            relayout()
+            focus(window)
+            Log.layout.info("\(window, privacy: .public) tiled with ⌥T")
+        } else if workspace.contains(window) {
+            workspaces.remove(window)
+            workspaces.addFloating(window, to: active)
+            chosenFloating[window] = true
+            floatOrder.removeAll { $0 == window }
+            floatOrder.append(window)
+            relayout()
+            if let screen = screen(showing: active) ?? mainScreen, let element = accessibility.element(for: window) {
+                // Smaller than a column, in the middle, a step on from the other floating windows: plainly
+                // floating, and not hiding one of them.
+                let area = screen.visibleFrame
+                let others = switcherFloats.count - 1
+                let size = CGSize(width: (area.width * 0.6).rounded(), height: (area.height * 0.7).rounded())
+                let shift = Double(others % 6) * 36
+                let frame = CGRect(
+                    x: min(area.midX - size.width / 2 + shift, area.maxX - size.width).rounded(),
+                    y: min(area.midY - size.height / 2 + shift, area.maxY - size.height).rounded(),
+                    width: size.width, height: size.height
+                )
+                lastWrite[window] = .now
+                writer.write(frame, to: window, element: element)
+            }
+            focus(window)
+            Log.layout.info("\(window, privacy: .public) floated with ⌥T")
+        }
+    }
+
+    /// What exowm knew about where a window was put, for one that leaves the strip or joins it.
+    private func forgetPlacement(of window: WindowID) {
+        motion.stop(window)
+        targets[window] = nil
+        settled[window] = nil
+        strip[window] = nil
+        rendered[window] = nil
+    }
+
+    /// ⌥F (DESIGN.md §3.17): the workspace's floating windows come to the front, the one focused
+    /// last with focus; from one of them, they're tucked away instead, parked at the edge until ⌥F
+    /// again or until their app comes forward. Tucked away, ⌥F brings them back.
+    private func showOrTuckFloatingWindows() {
+        let active = workspaces.active
+        let floats = switcherFloats
+        guard !floats.isEmpty else {
+            NSSound.beep()
+            return
+        }
+        if let focused = lastFocused, floats.contains(focused), tucked[active]?.isEmpty ?? true {
+            tucked[active] = Set(floats)
+            floats.forEach(parkFloating)
+            focusSelection()
+            Log.layout.info("\(floats.count) floating windows tucked away")
+            return
+        }
+        Task { await bringForward(floats) }
+    }
+
+    /// Floating windows to the front in a staircase (DESIGN.md §3.17): each keeps its size, the
+    /// group in the middle of the screen, each one a step right and down from the one before, so none
+    /// hides another. They come forward one after another, so the last ends up on top with focus.
+    private func bringForward(_ floats: [WindowID]) async {
+        let active = workspaces.active
+        let away = tucked.removeValue(forKey: active) ?? []
+        var frames: [WindowID: CGRect] = [:]
+        for window in floats {
+            if away.contains(window) || targets[window]?.isParked == true, let frame = floatingFrames[window] {
+                frames[window] = frame
+            } else {
+                frames[window] = await withCheckedContinuation { continuation in
+                    accessibility.frame(of: window) { continuation.resume(returning: $0) }
+                }
+            }
+        }
+        guard isManaging, workspaces.active == active, let area = (screen(showing: active) ?? mainScreen)?.visibleFrame else { return }
+        away.forEach(unparkFloating)
+        let steps = staircase(floats.map { frames[$0]?.size ?? CGSize(width: area.width * 0.6, height: area.height * 0.7) }, in: area)
+        for (window, frame) in zip(floats, steps) {
+            guard let element = accessibility.element(for: window) else { continue }
+            lastWrite[window] = .now
+            writer.write(frame, to: window, element: element)
+        }
+        for (index, window) in floats.enumerated() {
+            if index > 0 { try? await Task.sleep(for: .milliseconds(80)) }
+            guard isManaging, workspaces.active == active else { return }
+            focus(window)
+        }
+        Log.layout.info("\(floats.count) floating windows brought to the front")
+    }
+
+    /// Frames for windows of `sizes`, a step right and down from one to the next, the whole staircase
+    /// in the middle of `area` and inside it.
+    private func staircase(_ sizes: [CGSize], in area: CGRect) -> [CGRect] {
+        let step = 36.0
+        let middle = Double(sizes.count - 1) / 2
+        return sizes.enumerated().map { index, size in
+            let width = min(size.width, area.width)
+            let height = min(size.height, area.height)
+            let shift = (Double(index) - middle) * step
+            let x = min(max(area.midX - width / 2 + shift, area.minX), area.maxX - width)
+            let y = min(max(area.midY - height / 2 + shift, area.minY), area.maxY - height)
+            return CGRect(x: x.rounded(), y: y.rounded(), width: width.rounded(), height: height.rounded())
         }
     }
 
@@ -727,11 +871,12 @@ final class WindowManager {
             selection = previous ?? (workspaces.active + (forward ? 1 : count - 1)) % count
             cards = switcherCards()
         case .columns:
-            let count = workspace.columns.count
-            guard count > 1 else { return }
-            let current = workspace.selectedColumnIndex ?? 0
-            selection = (current + (forward ? 1 : count - 1)) % count
             cards = columnCards()
+            let count = cards.count
+            guard count > 1 else { return }
+            let current = lastFocused.flatMap { switcherFloats.firstIndex(of: $0) }.map { workspace.columns.count + $0 }
+                ?? workspace.selectedColumnIndex ?? 0
+            selection = (current + (forward ? 1 : count - 1)) % count
         }
         switcherKind = kind
         switcherCount = cards.count
@@ -777,10 +922,15 @@ final class WindowManager {
         case .workspaces:
             if selection != workspaces.active { switchWorkspace(to: selection) }
         case .columns:
-            guard workspace.columns.indices.contains(selection), let window = workspace.columns[selection].activeWindow else { return }
-            workspace.select(window)
-            relayout()
-            focusSelection()
+            if workspace.columns.indices.contains(selection), let window = workspace.columns[selection].activeWindow {
+                workspace.select(window)
+                relayout()
+                focusSelection()
+            } else if switcherFloats.indices.contains(selection - workspace.columns.count) {
+                let window = switcherFloats[selection - workspace.columns.count]
+                if tucked[workspaces.active]?.remove(window) != nil { unparkFloating(window) }
+                focus(window)
+            }
         }
     }
 
@@ -832,9 +982,29 @@ final class WindowManager {
         }
     }
 
+    /// The workspace's floating windows, in the order the column switcher shows them: the one
+    /// focused least recently first.
+    private var switcherFloats: [WindowID] {
+        let floats = workspaces.floating.filter { $0.value == workspaces.active }.map(\.key)
+        return floats.sorted { (floatOrder.firstIndex(of: $0) ?? -1, $0.number) < (floatOrder.firstIndex(of: $1) ?? -1, $1.number) }
+    }
+
     /// One card per column of the workspace, in strip order: its windows as their apps' icons, the
-    /// title of the one that last had focus, and its app.
+    /// title of the one that last had focus, and its app. Then one per floating window (DESIGN.md §3.17).
     private func columnCards() -> [SwitcherCard] {
+        let columns = workspace.columns.count
+        let floats = switcherFloats.enumerated().map { offset, window in
+            let app = appNames[window] ?? ""
+            let title = identities[window].map(\.title).flatMap { $0.isEmpty ? nil : $0 } ?? app
+            return SwitcherCard(
+                index: columns + offset, title: title, status: "floating · \(app)",
+                miniature: Miniature.of(Column(windows: [window], width: 1)), isEmpty: false
+            )
+        }
+        return columnsOnlyCards() + floats
+    }
+
+    private func columnsOnlyCards() -> [SwitcherCard] {
         workspace.columns.enumerated().map { index, column in
             let window = column.activeWindow
             let app = window.flatMap { appNames[$0] } ?? ""
@@ -848,7 +1018,7 @@ final class WindowManager {
 
     private func appIcons() -> [pid_t: NSImage] {
         var icons: [pid_t: NSImage] = [:]
-        for window in workspaces.tiledWindows where icons[window.pid] == nil {
+        for window in workspaces.tiledWindows + workspaces.floating.keys where icons[window.pid] == nil {
             icons[window.pid] = NSRunningApplication(processIdentifier: window.pid)?.icon
         }
         return icons
@@ -918,7 +1088,7 @@ final class WindowManager {
 
     /// Floating windows show with their workspace, except the ones its presentation hid.
     private func isHidden(floating window: WindowID, home: Int) -> Bool {
-        !workspaces.isVisible(home) || hiddenForPresentation[home]?.contains(window) == true
+        !workspaces.isVisible(home) || hiddenForPresentation[home]?.contains(window) == true || tucked[home]?.contains(window) == true
     }
 
     /// A presentation that ended, however it ended, gives back the floating windows it hid.
@@ -951,6 +1121,8 @@ final class WindowManager {
 
     /// Puts a floating window back where it was, on the display its workspace is on now.
     private func unparkFloating(_ window: WindowID) {
+        // Still hidden another way, like tucked away by ⌥F while its workspace comes back.
+        if let home = workspaces.floating[window], isHidden(floating: window, home: home) { return }
         guard targets[window]?.isParked == true, let element = accessibility.element(for: window) else { return }
         targets[window] = nil
         lastWrite[window] = .now
@@ -1390,7 +1562,7 @@ final class WindowManager {
     /// Floating ones are parked if that workspace is hidden.
     private func admit(_ window: DiscoveredWindow) {
         guard workspaces.index(of: window.id) == nil else { return }
-        let disposition = Eligibility.classify(window.snapshot, rules: rules)
+        let disposition = classify(window)
         if case .ignore = disposition { return }
         // As big as a whole display: an app's own full screen, left alone like the native one.
         if coversADisplay(window.snapshot.frame) { return }
@@ -1446,6 +1618,9 @@ final class WindowManager {
         appNames[window] = nil
         identities[window] = nil
         snapshots[window] = nil
+        for index in tucked.keys { tucked[index]?.remove(window) }
+        floatOrder.removeAll { $0 == window }
+        chosenFloating[window] = nil
         lastWrite[window] = nil
         snapBacks[window] = nil
         widthChecks.remove(window)
@@ -1494,7 +1669,7 @@ final class WindowManager {
                 identities[window.id] = SavedWindow(bundleID: window.snapshot.bundleID, title: window.snapshot.title)
                 snapshots[window.id] = window.snapshot
             }
-            let disposition = Eligibility.classify(window.snapshot, rules: rules)
+            let disposition = classify(window)
             let floating = workspaces.isFloating(window.id)
             switch disposition {
             case .ignore(.notOnScreen):
@@ -1563,6 +1738,12 @@ final class WindowManager {
             focusIntent = nil
         }
         guard let home = workspaces.index(of: window) else { return }
+        if workspaces.isFloating(window) {
+            floatOrder.removeAll { $0 == window }
+            floatOrder.append(window)
+            // ⌘-Tab or the Dock to a window ⌥F tucked away brings it back.
+            if tucked[home]?.remove(window) != nil { unparkFloating(window) }
+        }
         if hiddenForPresentation[home]?.contains(window) == true, workspaces.isVisible(home) {
             // ⌘-Tab to a floating window the presentation hid ends it.
             if let display = workspaces.display(showing: home) { workspaces.focus(display: display) }

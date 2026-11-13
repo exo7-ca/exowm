@@ -31,7 +31,7 @@ struct KeysCatalogTests {
     @Test func commandsComeInGroupsInTheCatalogsOrder() {
         let groups = CommandCatalog.groups
         #expect(groups.map(\.name) == [
-            "Focus", "Move", "Stack", "Size", "Centre and present", "Switch to a workspace",
+            "Focus", "Move", "Stack", "Size", "Centre and present", "Floating windows", "Switch to a workspace",
             "Send the window to a workspace", "Workspaces", "Displays",
         ])
         #expect(Set(groups.flatMap(\.entries).map(\.name)) == Set(CommandCatalog.entries.map(\.name)))
@@ -50,5 +50,16 @@ struct KeysCatalogTests {
         #expect(CommandCatalog.clashes(overrides: [:]).isEmpty)
         let clashes = CommandCatalog.clashes(overrides: ["width.shrink": "opt+shift+-"])
         #expect(clashes == ["width.shrink": ["height.shrink"], "height.shrink": ["width.shrink"]])
+    }
+}
+
+@Suite("Floating windows keys")
+struct FloatingKeysTests {
+    @Test func optTFloatsOrTilesAndOptFShowsOrTucksThemAway() {
+        #expect(CommandCatalog.entry(named: "float.toggle")?.defaultKey == "opt+t")
+        #expect(CommandCatalog.entry(named: "float.show")?.defaultKey == "opt+f")
+        #expect(CommandCatalog.entry(named: "float.toggle")?.group == "Floating windows")
+        #expect(CommandCatalog.clashes(overrides: [:]).isEmpty)
+        #expect(WindowDisposition.float(.chosen).label == "float: floated with ⌥T")
     }
 }

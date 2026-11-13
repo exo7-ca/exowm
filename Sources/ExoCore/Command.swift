@@ -37,6 +37,10 @@ public enum Command: Hashable, Sendable {
     case toggleFullWidthDisplay
     /// New widths for every workspace's columns, or the old ones back (DESIGN.md §3.16).
     case rebalance
+    /// The focused window from floating to tiled, or back (DESIGN.md §3.17).
+    case toggleFloating
+    /// The workspace's floating windows to the front, or tucked away (DESIGN.md §3.17).
+    case floatingWindows
 
     /// Whether a presentation keeps running through this command: only its own toggle, switching
     /// workspaces and focusing another display do. Any other command ends it first, then does its job
@@ -107,6 +111,8 @@ public enum CommandCatalog {
         Entry(name: "height.balance", command: .balanceColumn, defaultKey: "opt+shift+b", summary: "even out the column's heights"),
         Entry(name: "column.center", command: .centerColumn, defaultKey: "opt+c", summary: "centre the column, or scroll back"),
         Entry(name: "present", command: .togglePresentation, defaultKey: "opt+v", summary: "show the window alone in the middle, or everything again"),
+        Entry(name: "float.toggle", command: .toggleFloating, defaultKey: "opt+t", summary: "float the window, or tile it"),
+        Entry(name: "float.show", command: .floatingWindows, defaultKey: "opt+f", summary: "the workspace's floating windows to the front, or tucked away"),
     ]
 
     /// The commands under a heading each, in the catalog's order, for the settings window.
@@ -206,6 +212,8 @@ extension CommandCatalog.Entry {
         case "column.switcher-back": return "Column switcher, backwards"
         case "width.full-display": return "Every column full width"
         case "width.rebalance": return "Rebalance every workspace"
+        case "float.toggle": return "Float or tile the window"
+        case "float.show": return "Floating windows to the front, or away"
         case "column.center": return "Centre the column"
         case "present": return "Present the window"
         default: return summary.prefix(1).uppercased() + summary.dropFirst()
@@ -221,6 +229,7 @@ extension CommandCatalog.Entry {
         case ("stack", _), ("pop", _): return "Stack"
         case ("width", _), ("height", _): return "Size"
         case ("column", _), ("present", _): return "Centre and present"
+        case ("float", _): return "Floating windows"
         case let ("workspace", second) where Int(second) != nil: return "Switch to a workspace"
         case let ("send", second) where Int(second) != nil: return "Send the window to a workspace"
         case ("workspace", _): return "Workspaces"

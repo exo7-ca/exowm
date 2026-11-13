@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** 1.5 · 2026-11-13 · living document · M0–M9 done, plus the ⌥W switcher
+> **Status:** 1.6 · 2026-11-13 · living document · M0–M9 done, plus the ⌥W switcher
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -248,6 +248,7 @@ Added on 2026-10-30, for small, low-resolution displays (the office's), where ha
 Added on 2026-10-30. ⌥Tab goes along the columns of the workspace you're on, like the ⌥W switcher does workspaces (§3.13), and works the same way: hold ⌥, tap Tab to move on (⇧Tab back, or ⌥← / ⌥→), let go to go there; Esc cancels, Return or a click goes.
 
 - **Strip order:** the cards are the columns left to right, starting on the next one along (the previous one with ⇧). Most recently used order was the other option; ⌥← and ⌥→ cover the strip one step at a time, and the switcher shows it all at once.
+- **Floating windows** come after the columns, one card each (§3.17).
 - **One card per column:** its windows stacked as their apps' icons, the title of the one that last had focus, and its apps. Going to a column focuses that window, as ⌥← and ⌥→ do.
 - **No screenshots,** for the same reasons as the workspace switcher: the Screen Recording permission, and parked windows that stop drawing.
 
@@ -262,6 +263,14 @@ Each column's width comes from, in order:
 3. **The default width,** taken up through the presets to at least `comfortable_width` (1200 pt), and to full width if no preset is that wide: half on the LG, full width on the laptop.
 
 Columns that together come short of the screen then widen in proportion to fill it: a lone column goes full width, a third and a half become 40 % and 60 %. More than fit just scroll, round the ring (§3.4).
+
+### 3.17 Floating windows
+
+Added on 2026-11-13. Focusing a tiled window brings its app forward, so a floating window (Finder, say) ends up behind the strip after a trip along it, out of reach of the mouse. exowm can't keep another app's window above the others: window levels belong to each app, and changing them takes System Integrity Protection off, as yabai does. So floating windows stay one key away instead, neither always in front nor lost behind:
+
+- **⌥Tab lists them** after the columns (§3.15), one card each, marked "floating", the one focused least recently first. Picking one brings it to the front with focus.
+- **⌥F brings the workspace's floating windows to the front** in a staircase: each keeps its size, the group in the middle of the screen, each one 36 pt right and down from the one before, so none hides another. They come forward one after another, 80 ms apart, the one focused last on top with focus; all at once, which app's window ended up on top was down to chance. From one of them, ⌥F tucks them all away instead, parked at the edge like a hidden workspace's windows, and focus goes back to the strip; ⌥F again, or bringing one's app forward (⌘-Tab, the Dock), brings them back. Tucked windows stay tucked across workspace switches.
+- **⌥T floats the focused window or tiles it:** a tiled window leaves the strip and floats in the middle of the screen, at 60 % by 70 % of it, a step on from the workspace's other floating windows; a floating one joins the strip as a new column, at its rule's width or the default. exowm keeps to that choice while the window is around, whatever its rules or type say ("floated with ⌥T" in the window list).
 
 ---
 
@@ -295,6 +304,8 @@ The defaults copy today's OmniWM bindings (muscle memory), plus ChainYourMac-sty
 | Send window to next display | — | Focus follows it |
 | Workspace switcher | ⌥W (⌥⇧W backwards) | Hold ⌥, tap to move on, let go to switch (§3.13) |
 | Column switcher | ⌥Tab (⌥⇧Tab backwards) | The workspace's columns in strip order; hold ⌥, tap to move on, let go to go there (§3.15) |
+| Float or tile | ⌥T | The focused window leaves the strip and floats, or joins it (§3.17) |
+| Floating windows | ⌥F | The workspace's floating windows to the front; from one of them, tucked away (§3.17) |
 | Rebalance | ⌃⌥B | New widths for every workspace's columns; again to undo (§3.16) |
 | Full-width mode | ⌃⌥F | Every column of the focused display full width, or their own widths again; remembered per display (§3.14) |
 | Toggle tabbed | ⌥T | v2 |
@@ -709,3 +720,4 @@ None right now.
 - *1.3.1 (2026-10-29): Pause puts every window fully on screen, strip columns partly past the edge included; resuming forgets what had focus before the pause; SIGUSR2 toggles Pause.*
 - *1.4 (2026-10-30): full-width mode, ⌃⌥F (§3.14), and the ⌥Tab column switcher (§3.15).*
 - *1.5 (2026-11-13): the circular strip, now the default (§3.4), and rebalancing, ⌃⌥B (§3.16).*
+- *1.6 (2026-11-13): floating windows one key away (§3.17): in the ⌥Tab switcher, ⌥F to bring them forward in a staircase or tuck them away, ⌥T to float or tile a window. Apps that become regular after launching, like 1Password, are managed.*

@@ -115,9 +115,23 @@ public final class AccessibilityService {
     }
 
     public func scanEveryApp() {
+        for app in NSWorkspace.shared.runningApplications where apps[app.processIdentifier] == nil && Self.isManageable(app) {
+            Log.ax.notice("\(app.localizedName ?? "pid \(app.processIdentifier)", privacy: .public) became a regular app; observing it")
+            track(app)
+        }
         for pid in apps.keys {
             scan(pid)
         }
+    }
+
+    /// Apps like 1Password start as menu-bar apps and only become regular ones, with windows exowm
+    /// manages, when their window opens: there's no launch to notice then, so coming to the front
+    /// counts as one.
+    private func startTrackingIfManageable(_ pid: pid_t) {
+        guard apps[pid] == nil, let app = NSRunningApplication(processIdentifier: pid), Self.isManageable(app) else { return }
+        Log.ax.notice("\(app.localizedName ?? "pid \(pid)", privacy: .public) became a regular app; observing it")
+        track(app)
+        scan(pid)
     }
 
     /// The window `pid` has focused, if any.
@@ -355,6 +369,7 @@ public final class AccessibilityService {
             self?.appTerminated(pid)
         }
         observeApp(workspace, NSWorkspace.didActivateApplicationNotification) { [weak self] pid in
+            self?.startTrackingIfManageable(pid)
             self?.onEvent?(.appActivated(pid))
         }
         observeApp(workspace, NSWorkspace.didHideApplicationNotification) { [weak self] pid in
