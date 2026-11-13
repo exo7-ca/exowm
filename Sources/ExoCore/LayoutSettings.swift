@@ -24,6 +24,9 @@ public struct LayoutSettings: Equatable, Sendable {
     /// A strip wider than the screen is a ring: past the last column comes the first, and scrolling
     /// never runs into an end (DESIGN.md §3.4). Focus always wraps then.
     public var circular: Bool
+    /// The narrowest a column at the default width gets when rebalancing (⌃⌥B), in points
+    /// (DESIGN.md §3.16).
+    public var comfortableWidth: Double
     /// A workspace holding a single window shows it over the whole working area.
     public var singleWindowFill: Bool
     /// The most windows a column can stack (DESIGN.md D7).
@@ -39,6 +42,7 @@ public struct LayoutSettings: Equatable, Sendable {
         reveal: RevealMode = .minimal,
         wrapFocus: Bool = true,
         circular: Bool = true,
+        comfortableWidth: Double = 1200,
         singleWindowFill: Bool = true,
         maxWindowsPerColumn: Int = 3,
         presentationWidth: Double = 2.0 / 3
@@ -50,6 +54,7 @@ public struct LayoutSettings: Equatable, Sendable {
         self.reveal = reveal
         self.wrapFocus = wrapFocus
         self.circular = circular
+        self.comfortableWidth = comfortableWidth
         self.singleWindowFill = singleWindowFill
         self.maxWindowsPerColumn = maxWindowsPerColumn
         self.presentationWidth = presentationWidth

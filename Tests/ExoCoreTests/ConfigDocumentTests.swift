@@ -15,6 +15,7 @@ private func everything() -> ConfigDocument {
     document.reveal = "center"
     document.wrapFocus = false
     document.circular = true
+    document.comfortableWidth = 1100
     document.singleWindow = "keep"
     document.presentationWidth = 0.8
     document.animationEnabled = false

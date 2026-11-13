@@ -34,6 +34,12 @@ struct LayoutTab: View {
                     .pickerStyle(.segmented)
                     .fixedSize()
                 }
+                SettingRow("Comfortable width", model, \.comfortableWidth) {
+                    ValueSlider(
+                        value: model.value(\.comfortableWidth, default: defaults.comfortableWidth), range: 600 ... 2400, step: 50,
+                        text: Format.points
+                    )
+                }
                 SettingRow("Windows per column", model, \.maxWindowsPerColumn) {
                     let current = model.document.maxWindowsPerColumn ?? defaults.maxWindowsPerColumn
                     Picker("Windows per column", selection: model.value(\.maxWindowsPerColumn, default: defaults.maxWindowsPerColumn)) {

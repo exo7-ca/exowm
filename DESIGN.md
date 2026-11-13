@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** 1.4 · 2026-10-30 · living document · M0–M9 done, plus the ⌥W switcher
+> **Status:** 1.5 · 2026-11-13 · living document · M0–M9 done, plus the ⌥W switcher
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -251,6 +251,18 @@ Added on 2026-10-30. ⌥Tab goes along the columns of the workspace you're on, l
 - **One card per column:** its windows stacked as their apps' icons, the title of the one that last had focus, and its apps. Going to a column focuses that window, as ⌥← and ⌥→ do.
 - **No screenshots,** for the same reasons as the workspace switcher: the Screen Recording permission, and parked windows that stop drawing.
 
+### 3.16 Rebalancing
+
+Added on 2026-11-13. Half of a small display is too narrow to work in (848 pt on the laptop, with 8-pt gaps), while half the LG (3008 pt) is fine. ⌃⌥B gives every workspace's columns new widths for the display they're on, and again, before any width changes otherwise, gives the old ones back. Full-width mode (§3.14) ends, to show them.
+
+Each column's width comes from, in order:
+
+1. **A rule's width** for one of its windows, as it is: you set it on purpose.
+2. **The width last chosen for its app** with the width keys (⌥. ⌥, ⌥= ⌥-), which exowm remembers in points, by bundle ID, across restarts. Points rather than a proportion, so the same choice suits any display: it's taken up to the narrowest preset at least that wide.
+3. **The default width,** taken up through the presets to at least `comfortable_width` (1200 pt), and to full width if no preset is that wide: half on the LG, full width on the laptop.
+
+Columns that together come short of the screen then widen in proportion to fill it: a lone column goes full width, a third and a half become 40 % and 60 %. More than fit just scroll, round the ring (§3.4).
+
 ---
 
 ## 4. Commands and default keys
@@ -283,6 +295,7 @@ The defaults copy today's OmniWM bindings (muscle memory), plus ChainYourMac-sty
 | Send window to next display | — | Focus follows it |
 | Workspace switcher | ⌥W (⌥⇧W backwards) | Hold ⌥, tap to move on, let go to switch (§3.13) |
 | Column switcher | ⌥Tab (⌥⇧Tab backwards) | The workspace's columns in strip order; hold ⌥, tap to move on, let go to go there (§3.15) |
+| Rebalance | ⌃⌥B | New widths for every workspace's columns; again to undo (§3.16) |
 | Full-width mode | ⌃⌥F | Every column of the focused display full width, or their own widths again; remembered per display (§3.14) |
 | Toggle tabbed | ⌥T | v2 |
 | Toggle floating | — | |
@@ -695,3 +708,4 @@ None right now.
 - *1.3 (2026-10-23): the settings window (§6.9), with a tab per part of config.toml, keys and rules included.*
 - *1.3.1 (2026-10-29): Pause puts every window fully on screen, strip columns partly past the edge included; resuming forgets what had focus before the pause; SIGUSR2 toggles Pause.*
 - *1.4 (2026-10-30): full-width mode, ⌃⌥F (§3.14), and the ⌥Tab column switcher (§3.15).*
+- *1.5 (2026-11-13): the circular strip, now the default (§3.4), and rebalancing, ⌃⌥B (§3.16).*

@@ -14,11 +14,17 @@ public struct SavedState: Equatable, Codable, Sendable {
     public var minimumWidths: [WindowID: Double]
     /// Each window's app and title, to recognise it after its app restarts and its ID changes.
     public var windows: [WindowID: SavedWindow]?
+    /// The width in points last chosen for each app, by bundle ID, for rebalancing (DESIGN.md §3.16).
+    public var appWidths: [String: Double]?
 
-    public init(workspaces: Workspaces, minimumWidths: [WindowID: Double], windows: [WindowID: SavedWindow]? = nil) {
+    public init(
+        workspaces: Workspaces, minimumWidths: [WindowID: Double], windows: [WindowID: SavedWindow]? = nil,
+        appWidths: [String: Double]? = nil
+    ) {
         self.workspaces = workspaces
         self.minimumWidths = minimumWidths
         self.windows = windows
+        self.appWidths = appWidths
     }
 
     /// Reads the current format, or M3's single-workspace one as workspace 1. `nil` for anything else.

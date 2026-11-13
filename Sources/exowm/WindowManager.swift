@@ -140,6 +140,13 @@ final class WindowManager {
     private var renamed: [WindowID: WindowID] = [:]
     /// Each window's app and title, saved with the layout to recognise it after its app restarts.
     private var identities: [WindowID: SavedWindow] = [:]
+    /// What each window was when it arrived, for matching rules again later, like rebalancing.
+    private var snapshots: [WindowID: WindowSnapshot] = [:]
+    /// The width in points last chosen for each app with the width keys, by bundle ID (DESIGN.md §3.16).
+    private var appWidths: [String: Double] = [:]
+    /// What ⌃⌥B changed, for pressing it again to undo: each workspace's columns, and their widths
+    /// before and after. Gone once a width changes some other way.
+    private var rebalanced: [Int: (windows: [[WindowID]], before: [Double], after: [Double])]?
 
     private struct Departed {
         let window: WindowID
@@ -286,6 +293,7 @@ final class WindowManager {
             self.departed = waiting
             for window in tiled + floating {
                 self.identities[window.id] = SavedWindow(bundleID: window.snapshot.bundleID, title: window.snapshot.title)
+                self.snapshots[window.id] = window.snapshot
             }
             self.workspaces = (saved?.workspaces.renaming(names) ?? Workspaces()).restored(
                 tiled: tiled.map(\.id),
@@ -294,6 +302,7 @@ final class WindowManager {
                 width: { found[$0].map(self.initialWidth(of:)) ?? self.settings.defaultWidth }
             )
             self.assignDisplays()
+            self.appWidths = saved?.appWidths ?? self.appWidths
             self.minimumWidths = Dictionary(
                 (saved?.minimumWidths ?? [:]).map { (names[$0.key] ?? $0.key, $0.value) }, uniquingKeysWith: max
             ).filter { found[$0.key] != nil }
@@ -383,6 +392,8 @@ final class WindowManager {
         departed = [:]
         renamed = [:]
         identities = [:]
+        snapshots = [:]
+        rebalanced = nil
         motion.stopAll()
         clock.stop()
         targets = [:]
@@ -595,10 +606,12 @@ final class WindowManager {
         case let .cycleWidth(forward):
             forgetMinimumWidthsOfSelectedColumn()
             workspace.cycleSelectedWidth(forward: forward, presets: settings.widthPresets)
+            rememberSelectedWidth()
             relayout()
         case let .adjustWidth(delta):
             forgetMinimumWidthsOfSelectedColumn()
             workspace.adjustSelectedWidth(by: delta)
+            rememberSelectedWidth()
             relayout()
         case .toggleFullWidth:
             forgetMinimumWidthsOfSelectedColumn()
@@ -636,11 +649,59 @@ final class WindowManager {
             openSwitcher(.workspaces, forward: forward, key: key)
         case let .columnSwitcher(forward):
             openSwitcher(.columns, forward: forward, key: key)
+        case .rebalance:
+            rebalance()
         case .toggleFullWidthDisplay:
             workspaces.toggleFullWidth()
             relayout()
             Log.layout.info("full-width mode \(self.workspaces.isFullWidth(self.workspaces.active) ? "on" : "off", privacy: .public)")
         }
+    }
+
+    // MARK: Rebalancing
+
+    /// The width just chosen for the selected column, in points on its display, becomes its app's.
+    private func rememberSelectedWidth() {
+        guard let index = workspace.selectedColumnIndex, let window = workspace.columns[index].activeWindow,
+              let bundleID = identities[window]?.bundleID, let screen = screen(showing: workspaces.active) ?? mainScreen else { return }
+        let area = screen.visibleFrame.width - 2 * settings.outerGap
+        appWidths[bundleID] = Layout.columnWidth(workspace.columns[index].width, areaWidth: area, gap: settings.gap).rounded()
+    }
+
+    /// ⌃⌥B (DESIGN.md §3.16): every workspace's columns get new widths for the display they're on,
+    /// from rules, the widths chosen for their apps, and a comfortable width. Again, before any
+    /// width changes otherwise, puts the old widths back. Full-width mode ends, to show them.
+    private func rebalance() {
+        workspaces.endFullWidth()
+        if let rebalanced, rebalanced.allSatisfy({ index, change in
+            workspaces.spaces[index].columns.map(\.windows) == change.windows && workspaces.spaces[index].columns.map(\.width) == change.after
+        }) {
+            for (index, change) in rebalanced {
+                workspaces.modify(index) { $0.setWidths(change.before) }
+            }
+            self.rebalanced = nil
+            relayout()
+            Log.layout.info("rebalancing undone")
+            return
+        }
+        var changes: [Int: (windows: [[WindowID]], before: [Double], after: [Double])] = [:]
+        for index in workspaces.spaces.indices where !workspaces.spaces[index].columns.isEmpty {
+            let space = workspaces.spaces[index]
+            let display = workspaces.display(showing: index) ?? workspaces.home(of: index)
+            guard let screen = screens.first(where: { $0.id == display }) ?? mainScreen else { continue }
+            let preferences = space.columns.map { column in
+                Rebalance.Preference(
+                    rule: column.windows.lazy.compactMap { self.snapshots[$0].flatMap { self.rules.effects(for: $0).width } }.first,
+                    remembered: column.activeWindow.flatMap { self.identities[$0]?.bundleID }.flatMap { self.appWidths[$0] }
+                )
+            }
+            let widths = Rebalance.widths(for: space, areaWidth: screen.visibleFrame.width, settings: settings, preferences: preferences)
+            changes[index] = (space.columns.map(\.windows), space.columns.map(\.width), widths)
+            workspaces.modify(index) { $0.setWidths(widths) }
+        }
+        rebalanced = changes
+        relayout()
+        Log.layout.info("rebalanced \(changes.count) workspaces")
     }
 
     // MARK: Switcher
@@ -1069,7 +1130,7 @@ final class WindowManager {
     }
 
     private var savedState: SavedState {
-        SavedState(workspaces: workspaces, minimumWidths: minimumWidths, windows: identities)
+        SavedState(workspaces: workspaces, minimumWidths: minimumWidths, windows: identities, appWidths: appWidths)
     }
 
     // MARK: Windows coming back
@@ -1338,6 +1399,7 @@ final class WindowManager {
             ?? workspaces.active
         appNames[window.id] = window.snapshot.appName
         identities[window.id] = SavedWindow(bundleID: window.snapshot.bundleID, title: window.snapshot.title)
+        snapshots[window.id] = window.snapshot
         if disposition == .tile {
             if let place = returningPlace(for: window, home: home),
                workspaces.restoreTiled(window.id, to: place.slot, in: place.workspace, limit: settings.maxWindowsPerColumn) {
@@ -1383,6 +1445,7 @@ final class WindowManager {
         minimumWidths[window] = nil
         appNames[window] = nil
         identities[window] = nil
+        snapshots[window] = nil
         lastWrite[window] = nil
         snapBacks[window] = nil
         widthChecks.remove(window)
@@ -1429,6 +1492,7 @@ final class WindowManager {
         for window in windows {
             if workspaces.index(of: window.id) != nil {
                 identities[window.id] = SavedWindow(bundleID: window.snapshot.bundleID, title: window.snapshot.title)
+                snapshots[window.id] = window.snapshot
             }
             let disposition = Eligibility.classify(window.snapshot, rules: rules)
             let floating = workspaces.isFloating(window.id)

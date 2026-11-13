@@ -16,6 +16,7 @@ public struct ConfigDocument: Equatable, Sendable {
     public var reveal: String?
     public var wrapFocus: Bool?
     public var circular: Bool?
+    public var comfortableWidth: Double?
     /// "fill" or "keep".
     public var singleWindow: String?
     public var presentationWidth: Double?
@@ -104,6 +105,7 @@ public struct ConfigDocument: Equatable, Sendable {
             setting("circular", circular.map(String.init), default: "true", "a strip wider than the screen is a ring: no scrolling back to the start"),
             setting("single_window", singleWindow.map(Self.quoted), default: "\"fill\"", "a lone window fills the screen (\"fill\"), or not (\"keep\")"),
             setting("presentation_width", presentationWidth.map(Self.number), default: "0.6667", "the window ⌥V shows alone, in the middle"),
+            setting("comfortable_width", comfortableWidth.map(Self.number), default: "1200", "in points: the narrowest ⌃⌥B makes a column at the default width"),
             "",
             "[animation]",
             setting("enabled", animationEnabled.map(String.init), default: "true", "macOS \"Reduce motion\" turns animations off too"),

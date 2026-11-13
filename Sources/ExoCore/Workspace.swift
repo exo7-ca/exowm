@@ -188,6 +188,14 @@ public struct Workspace: Equatable, Codable, Sendable {
         }
     }
 
+    /// Gives each column, left to right, a new width (⌃⌥B, DESIGN.md §3.16).
+    public mutating func setWidths(_ widths: [Double]) {
+        for (index, width) in zip(columns.indices, widths) {
+            columns[index].width = width
+            columns[index].widthBeforeFullWidth = nil
+        }
+    }
+
     /// The same workspace with every column at full width, as a display in full-width mode shows it
     /// (DESIGN.md §3.14). The columns' own widths stay untouched.
     public func widened() -> Workspace {

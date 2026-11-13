@@ -35,6 +35,8 @@ public enum Command: Hashable, Sendable {
     case columnSwitcher(forward: Bool)
     /// Every column of the focused display at full width, or at its own width again (DESIGN.md §3.14).
     case toggleFullWidthDisplay
+    /// New widths for every workspace's columns, or the old ones back (DESIGN.md §3.16).
+    case rebalance
 
     /// Whether a presentation keeps running through this command: only its own toggle, switching
     /// workspaces and focusing another display do. Any other command ends it first, then does its job
@@ -98,6 +100,7 @@ public enum CommandCatalog {
         Entry(name: "width.shrink", command: .adjustWidth(-0.1), defaultKey: "opt+-", summary: "column 10 % narrower"),
         Entry(name: "width.full", command: .toggleFullWidth, defaultKey: "opt+shift+f", summary: "toggle full width"),
         Entry(name: "width.full-display", command: .toggleFullWidthDisplay, defaultKey: "ctrl+opt+f", summary: "every column on this display full width, or each at its own width again"),
+        Entry(name: "width.rebalance", command: .rebalance, defaultKey: "ctrl+opt+b", summary: "new widths for every workspace's columns, or the old ones back"),
         Entry(name: "height.grow", command: .adjustHeight(0.1), defaultKey: "opt+shift+=", summary: "window taller"),
         Entry(name: "height.shrink", command: .adjustHeight(-0.1), defaultKey: "opt+shift+-", summary: "window shorter"),
         Entry(name: "height.reset", command: .resetHeight, defaultKey: "ctrl+opt+r", summary: "reset the window's height"),
@@ -202,6 +205,7 @@ extension CommandCatalog.Entry {
         case "column.switcher": return "Column switcher"
         case "column.switcher-back": return "Column switcher, backwards"
         case "width.full-display": return "Every column full width"
+        case "width.rebalance": return "Rebalance every workspace"
         case "column.center": return "Centre the column"
         case "present": return "Present the window"
         default: return summary.prefix(1).uppercased() + summary.dropFirst()

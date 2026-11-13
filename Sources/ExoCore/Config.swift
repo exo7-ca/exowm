@@ -73,6 +73,7 @@ extension ConfigDocument {
             document.reveal = layout.reveal
             document.wrapFocus = layout.wrapFocus
             document.circular = layout.circular
+            document.comfortableWidth = layout.comfortableWidth
             document.singleWindow = layout.singleWindow
             document.presentationWidth = layout.presentationWidth
         }
@@ -194,7 +195,7 @@ private struct ConfigFile: Decodable {
 
 private struct LayoutSection: Decodable {
     static let known: Set = [
-        "gap", "outer_gap", "width_presets", "default_width", "max_windows_per_column", "reveal", "wrap_focus", "circular",
+        "gap", "outer_gap", "width_presets", "default_width", "max_windows_per_column", "reveal", "wrap_focus", "circular", "comfortable_width",
         "single_window", "presentation_width", "tab_bar_height",
     ]
 
@@ -206,6 +207,7 @@ private struct LayoutSection: Decodable {
     var reveal: String?
     var wrapFocus: Bool?
     var circular: Bool?
+    var comfortableWidth: Double?
     var singleWindow: String?
     var presentationWidth: Double?
     var unknownKeys: [String]
@@ -220,6 +222,7 @@ private struct LayoutSection: Decodable {
         reveal = try container.value("reveal")
         wrapFocus = try container.value("wrap_focus")
         circular = try container.value("circular")
+        comfortableWidth = try container.value("comfortable_width")
         singleWindow = try container.value("single_window")
         presentationWidth = try container.value("presentation_width")
         unknownKeys = container.unknownKeys(known: Self.known, prefix: "layout.")
@@ -239,6 +242,7 @@ private struct LayoutSection: Decodable {
         check(outerGap, "outer_gap", 0 ... 500) { settings.outerGap = $0 }
         check(defaultWidth, "default_width", 0.05 ... 1) { settings.defaultWidth = $0 }
         check(presentationWidth, "presentation_width", 0.2 ... 1) { settings.presentationWidth = $0 }
+        check(comfortableWidth, "comfortable_width", 100 ... 10000) { settings.comfortableWidth = $0 }
         if let widthPresets {
             if !widthPresets.isEmpty, widthPresets.allSatisfy({ (0.05 ... 1).contains($0) }) {
                 settings.widthPresets = widthPresets

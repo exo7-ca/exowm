@@ -2,7 +2,7 @@
 
 A personal scrolling window manager for macOS. Windows live on an endless strip of columns, each holding 1–3 windows. [DESIGN.md](DESIGN.md) has the full design.
 
-**Status: 1.4.** exowm lays out windows as a scrolling strip of columns, each holding 1–3 windows, on nine workspaces shared out between your displays. Windows glide into place on springs, and a ring marks the focused window.
+**Status: 1.5.** exowm lays out windows as a scrolling strip of columns, each holding 1–3 windows, on nine workspaces shared out between your displays. Windows glide into place on springs, and a ring marks the focused window.
 
 | Key | Action |
 |---|---|
@@ -16,6 +16,7 @@ A personal scrolling window manager for macOS. Windows live on an endless strip 
 | ⌥. / ⌥, | Next / previous width: 1/3, 1/2, 2/3 |
 | ⌥= / ⌥- | Column width ±10 % |
 | ⌥⇧F | Toggle full width |
+| ⌃⌥B | Rebalance: new widths for every workspace's columns, comfortable on each display (again to undo) |
 | ⌃⌥F | Every column on this display full width, or each at its own width again (remembered per display) |
 | ⌥C | Centre the column on screen; again to scroll back |
 | ⌥V | Present the window alone in the middle; again to put everything back |

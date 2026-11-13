@@ -129,6 +129,11 @@ public struct Workspaces: Equatable, Codable, Sendable {
         if fullWidth.remove(focusedDisplay) == nil { fullWidth.insert(focusedDisplay) }
     }
 
+    /// Every display back to showing columns at their own widths.
+    public mutating func endFullWidth() {
+        fullWidth = []
+    }
+
     /// ⌥N (DESIGN.md §3.11): the workspace shows on its own display, which gets focus.
     public mutating func activate(_ index: Int) {
         guard spaces.indices.contains(index), index != active else { return }
