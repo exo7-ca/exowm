@@ -54,6 +54,7 @@ final class WindowManager {
     private var keyBindings = Config().keyBindings
     private var workspaceCount = Workspaces.count
     private var workspaceLabels: [Int: String] = [:]
+    private var followsSentWindows = true
 
     private let queues = AppQueues()
     private let stateStore = StateStore()
@@ -219,6 +220,7 @@ final class WindowManager {
         rules = config.rules
         keyBindings = config.keyBindings
         workspaceCount = config.workspaceCount
+        followsSentWindows = config.followSentWindows
         workspaceLabels = config.workspaceLabels
         updateSummary()
         guard isManaging else { return }
@@ -1052,15 +1054,25 @@ final class WindowManager {
         Log.layout.info("showing workspace \(index + 1)")
     }
 
-    /// Sends the focused window (a floating one if that's what has focus) to another workspace.
-    /// Focus stays on this workspace.
+    /// Sends the focused window (a floating one if that's what has focus) to another workspace, and
+    /// goes there with it, focused, unless `[workspaces] follow` is off: then focus stays here.
     private func sendFocusedWindow(to index: Int) {
         guard index < workspaceCount, index != workspaces.active else { return }
         let focusedFloating = lastFocused.flatMap { workspaces.floating[$0] == workspaces.active ? $0 : nil }
         guard let window = focusedFloating ?? workspace.selection else { return }
+        let from = workspaces.focusedDisplay
         workspaces.send(window, to: index)
         // A window going to another display jumps: gliding there would show it on both on the way.
         if workspaces.display(showing: index) != workspaces.focusedDisplay { strip[window] = nil }
+        if followsSentWindows {
+            // You go along, and the window keeps focus there (DESIGN.md §3.10).
+            switchWorkspace(to: index, following: window)
+            if focusedFloating != nil, workspaces.focusedDisplay != from, let screen = screen(showing: index) {
+                moveFloating(window, onto: screen)
+            }
+            focus(window)
+            return
+        }
         if focusedFloating != nil {
             if let screen = screen(showing: index) { moveFloating(window, onto: screen) } else { parkFloating(window) }
         }

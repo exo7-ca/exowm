@@ -294,3 +294,13 @@ struct ConfigTests {
         #expect(warnings.count == 3)
     }
 }
+
+@Suite("Following sent windows")
+struct FollowSentWindowsTests {
+    @Test func sendingAWindowTakesYouAlongUnlessTheConfigSaysNot() throws {
+        #expect(Config().followSentWindows)
+        let (config, warnings) = try Config.parse("[workspaces]\nfollow = false\n")
+        #expect(!config.followSentWindows)
+        #expect(warnings.isEmpty)
+    }
+}

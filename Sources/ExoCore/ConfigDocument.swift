@@ -31,6 +31,7 @@ public struct ConfigDocument: Equatable, Sendable {
     public var borderColor: String?
 
     public var workspaceCount: Int?
+    public var followSentWindows: Bool?
     /// By workspace number as written, "1" to "9".
     public var workspaceLabels: [String: String] = [:]
 
@@ -119,6 +120,7 @@ public struct ConfigDocument: Equatable, Sendable {
             "",
             "[workspaces]",
             setting("count", workspaceCount.map(String.init), default: "9", "how many of workspaces 1-9 the keys and menu offer"),
+            setting("follow", followSentWindows.map(String.init), default: "true", "sending a window to another workspace takes you there with it"),
             "",
             "[workspaces.labels]",
         ]

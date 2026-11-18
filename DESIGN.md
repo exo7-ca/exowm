@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** 1.6 · 2026-11-13 · living document · M0–M9 done, plus the ⌥W switcher
+> **Status:** 1.7 · 2026-11-18 · living document · M0–M9 done, plus the ⌥W switcher
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -185,7 +185,7 @@ Moved to v2 on 2026-09-29, to finish the rest of v1 first. The design stays here
 
 - There are nine workspaces, "1"–"9", shared by every display (§3.11), with optional labels (today's ❤️ on 6 and 🚀 on 7). `[workspaces] count` limits how many of them the keys and menu offer.
 - **Switch** (⌥1–9): the target workspace replaces the one on the focused display, whose windows park; or, if it's already on another display, focus goes there (§3.11). Switching is instant in v1; an animated slide may come later.
-- **Send** (⌥⇧1–9): the focused window leaves its column and becomes a new column right of the target workspace's selection, as wide as its old column, and parked if that workspace is hidden. Focus stays on the current workspace. A focused floating window moves the same way.
+- **Send** (⌥⇧1–9): the focused window leaves its column and becomes a new column right of the target workspace's selection, as wide as its old column. You go along: the target workspace shows on its display, the window focused there (since 2026-11-18; `[workspaces] follow = false` keeps focus on the current workspace instead, the window parked if its new workspace is hidden). A focused floating window moves the same way. Moving a column or a window within a workspace already keeps it focused, and so does sending it to the next display (⌥⇧D).
 - ⌃⌥Tab goes back and forth between the last two workspaces; ⌥⌘→ goes to the next one. "Previous workspace" has no key by default, which keeps ⌥⌘← for browsers' "previous tab".
 - **Floating windows** belong to the workspace they appeared on. They park with it and come back exactly where they were.
 - **Following focus:** focus landing on a hidden workspace's window (a click, ⌘-Tab, the Dock) shows that workspace. For a second after exowm switches, focus reports from windows that just parked are ignored, so it can't bounce back.
@@ -721,3 +721,4 @@ None right now.
 - *1.4 (2026-10-30): full-width mode, ⌃⌥F (§3.14), and the ⌥Tab column switcher (§3.15).*
 - *1.5 (2026-11-13): the circular strip, now the default (§3.4), and rebalancing, ⌃⌥B (§3.16).*
 - *1.6 (2026-11-13): floating windows one key away (§3.17): in the ⌥Tab switcher, ⌥F to bring them forward in a staircase or tuck them away, ⌥T to float or tile a window. Apps that become regular after launching, like 1Password, are managed.*
+- *1.7 (2026-11-18): sending a window to another workspace takes you along, focused there (§3.10); `[workspaces] follow = false` stays.*

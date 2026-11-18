@@ -15,6 +15,8 @@ public struct Config: Equatable, Sendable {
     public var workspaceCount = Workspaces.count
     /// Labels shown instead of workspace numbers, by zero-based index.
     public var workspaceLabels: [Int: String] = [:]
+    /// Sending a window to another workspace (⌥⇧N) takes you there with it (DESIGN.md §3.10).
+    public var followSentWindows = true
 
     public init() {
         var ignored: [String] = []
@@ -88,6 +90,7 @@ extension ConfigDocument {
             document.borderColor = border.color
         }
         document.workspaceCount = file.workspaces?.count
+        document.followSentWindows = file.workspaces?.follow
         document.workspaceLabels = file.workspaces?.labels ?? [:]
         document.keys = file.keys?.bindings ?? [:]
         document.rules = (file.rules ?? []).map { section in
@@ -432,20 +435,25 @@ private struct AnimationSection: Decodable {
 }
 
 private struct WorkspacesSection: Decodable {
-    static let known: Set = ["count", "labels"]
+    static let known: Set = ["count", "labels", "follow"]
 
     var count: Int?
+    var follow: Bool?
     var labels: [String: String]?
     var unknownKeys: [String]
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: AnyKey.self)
         count = try container.value("count")
+        follow = try container.value("follow")
         labels = try container.value("labels")
         unknownKeys = container.unknownKeys(known: Self.known, prefix: "workspaces.")
     }
 
     func apply(to config: inout Config, warnings: inout [String]) {
+        if let follow {
+            config.followSentWindows = follow
+        }
         if let count {
             if (1 ... Workspaces.count).contains(count) {
                 config.workspaceCount = count

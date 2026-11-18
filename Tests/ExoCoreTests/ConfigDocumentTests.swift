@@ -25,6 +25,7 @@ private func everything() -> ConfigDocument {
     document.borderWidth = 300
     document.borderColor = "#90C290"
     document.workspaceCount = 6
+    document.followSentWindows = false
     document.workspaceLabels = ["1": "code", "6": "⚡️", "10": "nowhere"]
     document.keys = ["focus.left": "ctrl+h", "present": "none", "no.such.command": "opt+z"]
     document.rules = [

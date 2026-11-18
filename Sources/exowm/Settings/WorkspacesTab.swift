@@ -20,6 +20,13 @@ struct WorkspacesTab: View {
                     }
                 }
             }
+            Section {
+                SettingRow("Follow windows sent to another workspace", model, \.followSentWindows) {
+                    Toggle("Follow windows sent to another workspace", isOn: model.value(\.followSentWindows, default: true))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
+            }
             Section("Labels") {
                 ForEach(1 ... count, id: \.self) { number in
                     LabeledContent("\(number)") {
