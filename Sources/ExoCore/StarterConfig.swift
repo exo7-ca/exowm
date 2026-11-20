@@ -3,7 +3,7 @@
 
 extension Config {
     /// What exowm writes to config.toml the first time it runs: every setting, commented out at its
-    /// default, and the rules carried over from the OmniWM setup (DESIGN.md §3.8).
+    /// default, and two rules, Finder and System Settings floating (DESIGN.md §3.8).
     public static var starterFile: String {
         ConfigDocument.starter.toml
     }

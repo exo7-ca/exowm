@@ -69,13 +69,13 @@ public struct ConfigDocument: Equatable, Sendable {
 
     public init() {}
 
-    /// What exowm writes the first time it runs: nothing set but the rules carried over from the
-    /// OmniWM setup (DESIGN.md §3.8).
+    /// What exowm writes the first time it runs: nothing set but two rules, Finder and System
+    /// Settings floating (DESIGN.md §3.8).
     public static var starter: ConfigDocument {
         var document = ConfigDocument()
         document.rules = [
-            Rule(bundleID: "com.mitchellh.ghostty", float: true),
             Rule(bundleID: "com.apple.finder", float: true),
+            Rule(bundleID: "com.apple.systempreferences", float: true),
         ]
         return document
     }

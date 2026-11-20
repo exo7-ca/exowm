@@ -1051,8 +1051,8 @@ final class WindowManager {
 
     // MARK: Workspaces
 
-    /// Shows another workspace on the focused display: its windows come back and the others park
-    /// (DESIGN.md §3.10). One already on another display is where focus goes instead (§3.11).
+    /// Shows another workspace on its own display, replacing that display's, and focuses it: its
+    /// windows come back and the replaced workspace's park (DESIGN.md §3.10, §3.11).
     /// `following`: a window focused there, which gets selected; otherwise exowm focuses the
     /// workspace's selection.
     private func switchWorkspace(to index: Int, following window: WindowID? = nil) {

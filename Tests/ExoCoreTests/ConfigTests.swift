@@ -29,7 +29,7 @@ struct ConfigTests {
         #expect(config.animation == AnimationSettings())
         #expect(config.border == BorderSettings())
         #expect(config.keyBindings == Config().keyBindings)
-        #expect(config.rules.map(\.bundleID) == ["com.mitchellh.ghostty", "com.apple.finder"])
+        #expect(config.rules.map(\.bundleID) == ["com.apple.finder", "com.apple.systempreferences"])
     }
 
     @Test func layoutSettingsAreRead() throws {
