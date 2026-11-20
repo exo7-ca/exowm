@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Version:** 1.8 · how exowm works, and why. [README.md](README.md) covers using it.
+> **Version:** 1.8.1 · how exowm works, and why. [README.md](README.md) covers using it.
 > **Licence:** GPL-2.0-only (§12)
 
 ---
@@ -644,3 +644,4 @@ Both builds are signed with a stable identity (an Apple Development certificate,
 - *1.6 (2026-11-13):* floating windows one key away (⌥Tab, ⌥F, ⌥T); apps that become regular after launching are managed.
 - *1.7 (2026-11-18):* sending a window to a workspace takes you along.
 - *1.8 (2026-11-20):* hardening before distribution: damaged saved layouts, private functions looked up at run time, restarting after a crash, the ⌃⌥ modifier, moving across the ring's seam.
+- *1.8.1 (2026-11-20):* the first release published on GitHub, built, signed and notarized there; the starter config floats Finder and System Settings.
