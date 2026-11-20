@@ -592,6 +592,8 @@ exowm also takes ideas without code: the opposite-edge parking rule (OmniWM's `S
 | `make icon` | Redraws `Resources/AppIcon.icns` from `Scripts/icon.swift` |
 | `make logs` | Streams exowm's log |
 
+**Releases** are made by GitHub Actions: pushing a version tag builds exowm, signs it with the Developer ID certificate, has Apple notarize it, and publishes a GitHub release with the zip; the tests run on every push. [RELEASING.md](RELEASING.md) has the one-time setup and the steps.
+
 Both builds are signed with a stable identity (an Apple Development certificate, or a Developer ID when there is one, preferred for releases), so the Accessibility permission survives rebuilds. The version comes from `VERSION`; the build number counts commits, so it names the commit a build came from. exowm Dev and exowm are separate apps: don't run both at once, they'd fight over the windows.
 
 **Looking inside:** `os.Logger`, subsystem the bundle ID, categories app, windows, layout, ax and focus. **List Windows** (or SIGUSR1) writes every window exowm sees, with its bundle ID, frame, Accessibility role and subrole, and what exowm does with it and why, to `windows.txt` in the state folder.
