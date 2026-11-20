@@ -27,6 +27,7 @@ private func everything() -> ConfigDocument {
     document.workspaceCount = 6
     document.followSentWindows = false
     document.workspaceLabels = ["1": "code", "6": "⚡️", "10": "nowhere"]
+    document.keyModifier = "ctrl+opt"
     document.keys = ["focus.left": "ctrl+h", "present": "none", "no.such.command": "opt+z"]
     document.rules = [
         ConfigDocument.Rule(bundleID: "com.apple.finder", float: true),

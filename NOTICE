@@ -11,7 +11,10 @@ Sources/ExoMac/PrivateAPIs.swift
             commit d10c4a8d7afb98c289c260ccfed1a6e8fd10f743,
             Sources/OmniWM/Core/PrivateAPIs.swift
   Licence:  GPL-2.0-only, Copyright (C) 2026 BarutSRB
-  Modified: no. Its diagnostics calls go to
+  Modified: yes, on 2026-11-20: the private functions are looked up at
+            runtime with dlsym instead of linked, so a macOS without one
+            still starts exowm, and the unused IOHIDEvent declarations are
+            removed. Its diagnostics calls go to
             Sources/ExoMac/FallbackFiringRecorder.swift, an exowm stand-in
             that logs them.
 

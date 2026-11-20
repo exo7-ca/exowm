@@ -9,9 +9,18 @@ struct KeysTab: View {
     @State private var query = ""
 
     var body: some View {
-        let clashes = CommandCatalog.clashes(overrides: model.document.keys)
+        let clashes = CommandCatalog.clashes(overrides: model.document.keys, modifier: model.keyModifier)
         SettingsForm(model: model) {
             Section {
+                SettingRow("Modifier for the default keys", model, \.keyModifier) {
+                    Picker("Modifier for the default keys", selection: model.value(\.keyModifier, default: KeyModifier.option.rawValue)) {
+                        Text("⌥").tag(KeyModifier.option.rawValue)
+                        Text("⌃⌥").tag(KeyModifier.controlOption.rawValue)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                }
                 TextField("Search", text: $query, prompt: Text("Search"))
                     .labelsHidden()
             }
@@ -30,7 +39,7 @@ struct KeysTab: View {
     private var groups: [(name: String, entries: [CommandCatalog.Entry])] {
         let search = query.trimmingCharacters(in: .whitespaces)
         guard !search.isEmpty else { return CommandCatalog.groups }
-        let keys = CommandCatalog.keys(overrides: model.document.keys)
+        let keys = CommandCatalog.keys(overrides: model.document.keys, modifier: model.keyModifier)
         return CommandCatalog.groups.compactMap { group in
             let entries = group.entries.filter { entry in
                 let key = keys[entry.name] ?? nil
@@ -83,7 +92,7 @@ private struct KeyRow: View {
             Text("Type a shortcut").foregroundStyle(Color.accentColor)
         } else if let written, written.lowercased() != "none", KeyBinding.parse(written) == nil {
             Text(written).foregroundStyle(.red).help("exowm can't read this shortcut")
-        } else if let key = (written ?? entry.defaultKey).flatMap(KeyBinding.parse) {
+        } else if let key = (written ?? entry.defaultKey(model.keyModifier)).flatMap(KeyBinding.parse) {
             Text(key.description).monospaced()
         } else {
             Text("None").foregroundStyle(.secondary)

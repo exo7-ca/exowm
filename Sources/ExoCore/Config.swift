@@ -15,6 +15,8 @@ public struct Config: Equatable, Sendable {
     public var workspaceCount = Workspaces.count
     /// Labels shown instead of workspace numbers, by zero-based index.
     public var workspaceLabels: [Int: String] = [:]
+    /// The modifier of every default key: ⌥, or ⌃⌥ (DESIGN.md §4).
+    public var keyModifier = KeyModifier.option
     /// Sending a window to another workspace (⌥⇧N) takes you there with it (DESIGN.md §3.10).
     public var followSentWindows = true
 
@@ -38,7 +40,15 @@ public struct Config: Equatable, Sendable {
         if let layout = file.layout {
             config.layout = layout.settings(warnings: &warnings)
         }
-        config.keyBindings = CommandCatalog.bindings(overrides: file.keys?.bindings ?? [:], warnings: &warnings)
+        var overrides = file.keys?.bindings ?? [:]
+        if let modifier = overrides.removeValue(forKey: "modifier") {
+            if let parsed = KeyModifier(rawValue: modifier) {
+                config.keyModifier = parsed
+            } else {
+                warnings.append("keys.modifier must be \"opt\" or \"ctrl+opt\"")
+            }
+        }
+        config.keyBindings = CommandCatalog.bindings(overrides: overrides, modifier: config.keyModifier, warnings: &warnings)
         config.rules = (file.rules ?? []).enumerated().compactMap { index, rule in
             rule.rule(number: index + 1, warnings: &warnings)
         }
@@ -93,6 +103,7 @@ extension ConfigDocument {
         document.followSentWindows = file.workspaces?.follow
         document.workspaceLabels = file.workspaces?.labels ?? [:]
         document.keys = file.keys?.bindings ?? [:]
+        document.keyModifier = document.keys.removeValue(forKey: "modifier")
         document.rules = (file.rules ?? []).map { section in
             let rule = section.rule
             return Rule(

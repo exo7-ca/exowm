@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Open at Login (DESIGN.md §6.11): Scripts/dev.sh and Scripts/release.sh fill in __BUNDLE_ID__ and copy
+     it to Contents/Library/LaunchAgents/__BUNDLE_ID__.plist. launchd starts exowm at login, and again if it
+     ever exits abnormally (a crash), so windows parked off screen don't stay there; Quit exits normally. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>__BUNDLE_ID__</string>
+	<key>BundleProgram</key>
+	<string>Contents/MacOS/exowm</string>
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>__BUNDLE_ID__</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<!-- Back within 5 seconds of a crash (launchd waits 10 by default). -->
+	<key>ThrottleInterval</key>
+	<integer>5</integer>
+	<key>LimitLoadToSessionType</key>
+	<string>Aqua</string>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+</dict>
+</plist>

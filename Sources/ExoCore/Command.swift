@@ -130,17 +130,17 @@ public enum CommandCatalog {
 
     /// Each command's key with `overrides` from config.toml applied: `nil` for none, or for one that
     /// can't be read.
-    public static func keys(overrides: [String: String]) -> [String: KeyBinding?] {
+    public static func keys(overrides: [String: String], modifier: KeyModifier = .option) -> [String: KeyBinding?] {
         var keys: [String: KeyBinding?] = [:]
         for entry in entries {
-            keys[entry.name] = (overrides[entry.name] ?? entry.defaultKey).flatMap(KeyBinding.parse)
+            keys[entry.name] = (overrides[entry.name] ?? entry.defaultKey(modifier)).flatMap(KeyBinding.parse)
         }
         return keys
     }
 
     /// The commands that share their key with others, with those others.
-    public static func clashes(overrides: [String: String]) -> [String: [String]] {
-        let keys = keys(overrides: overrides)
+    public static func clashes(overrides: [String: String], modifier: KeyModifier = .option) -> [String: [String]] {
+        let keys = keys(overrides: overrides, modifier: modifier)
         var byKey: [KeyBinding: [String]] = [:]
         for entry in entries {
             if let key = keys[entry.name] ?? nil { byKey[key, default: []].append(entry.name) }
@@ -161,10 +161,12 @@ public enum CommandCatalog {
     /// Default keys, with `overrides` from config.toml applied ("none" unbinds a command).
     /// A key set in the config takes precedence over a default using the same key; two config
     /// entries fighting over one key keep the first by name, with a warning.
-    public static func bindings(overrides: [String: String], warnings: inout [String]) -> [KeyBinding: Command] {
+    public static func bindings(
+        overrides: [String: String], modifier: KeyModifier = .option, warnings: inout [String]
+    ) -> [KeyBinding: Command] {
         var chosen: [String: KeyBinding?] = [:]
         for entry in entries {
-            chosen[entry.name] = entry.defaultKey.flatMap(KeyBinding.parse)
+            chosen[entry.name] = entry.defaultKey(modifier).flatMap(KeyBinding.parse)
         }
         var configured = Set<String>()
         for (name, text) in overrides.sorted(by: { $0.key < $1.key }) {
@@ -201,6 +203,11 @@ public enum CommandCatalog {
 }
 
 extension CommandCatalog.Entry {
+    /// Its default key with `modifier` in place of ⌥.
+    public func defaultKey(_ modifier: KeyModifier) -> String? {
+        defaultKey.map(modifier.applied(to:))
+    }
+
     /// What the settings window calls it.
     public var title: String {
         switch name {

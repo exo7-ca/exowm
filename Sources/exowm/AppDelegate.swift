@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.app.notice("\(AppInfo.name, privacy: .public) \(AppInfo.version, privacy: .public) starting")
         installTerminationHandler()
+        LoginItem.migrate()
         installListHandler()
         installPauseHandler()
         statusMenu.onListWindows = { [weak self] in self?.listWindows() }

@@ -119,3 +119,20 @@ public struct KeyBinding: Hashable, Sendable, CustomStringConvertible {
         return keys
     }()
 }
+
+/// The modifier of every default key (DESIGN.md §4). ⌥ suits a US layout; on many others, like
+/// German or French ones, ⌥ with a letter or digit types a character (⌥L is @ on a German Mac
+/// keyboard), so ⌃⌥ leaves those to the keyboard.
+public enum KeyModifier: String, Sendable, CaseIterable {
+    case option = "opt"
+    case controlOption = "ctrl+opt"
+
+    /// `key`, a default key, with this modifier: ⌥ becomes ⌃⌥, and keys that already add ⌃ or ⌘ to
+    /// ⌥ take all three, so no two defaults end up on one key.
+    public func applied(to key: String) -> String {
+        guard self == .controlOption, let binding = KeyBinding.parse(key), binding.modifiers.contains(.option) else { return key }
+        var modifiers = binding.modifiers.union(.control)
+        if !binding.modifiers.isDisjoint(with: [.control, .command]) { modifiers.formUnion([.control, .command]) }
+        return KeyBinding(keyCode: binding.keyCode, modifiers: modifiers)?.text ?? key
+    }
+}

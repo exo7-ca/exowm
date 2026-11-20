@@ -93,6 +93,11 @@ public struct Workspace: Equatable, Codable, Sendable {
         selection.flatMap(columnIndex(of:))
     }
 
+    /// The window selected before the current selection, if it's still here.
+    public var previousSelection: WindowID? {
+        history.dropLast().last { $0 != selection && contains($0) }
+    }
+
     // MARK: Adding and removing windows
 
     /// Adds `window` as a new column right of the selected one (or at the end) and selects it.
@@ -143,6 +148,21 @@ public struct Workspace: Equatable, Codable, Sendable {
             return true
         }
         return false
+    }
+
+    /// This strip as read from a saved layout, made safe to use: no empty columns, widths within
+    /// 5–100 %, and a selection that's in it.
+    func sanitized() -> Workspace {
+        var workspace = self
+        workspace.columns = columns.filter { !$0.windows.isEmpty }.map { column in
+            var column = column
+            column.width = column.width.isFinite ? min(max(column.width, 0.05), 1) : 0.5
+            return column
+        }
+        if let selection, !workspace.contains(selection) { workspace.selection = workspace.columns.first?.activeWindow }
+        workspace.history = history.filter(workspace.contains)
+        if !workspace.scrollOffset.isFinite { workspace.scrollOffset = 0 }
+        return workspace
     }
 
     /// The same strip with windows renamed: IDs that came back different after their app restarted.
@@ -270,20 +290,34 @@ public struct Workspace: Equatable, Codable, Sendable {
 
     // MARK: Moving windows and columns
 
-    /// Swaps the selected column with its neighbour. Does nothing at the ends of the strip.
-    public mutating func moveSelectedColumn(_ direction: Direction) {
+    /// Swaps the selected column with its neighbour. At the ends of the strip it does nothing, unless
+    /// the strip is a ring (`wrap`, DESIGN.md §3.4): then the column crosses the seam, past the first
+    /// (or last) column.
+    public mutating func moveSelectedColumn(_ direction: Direction, wrap: Bool = false) {
         guard direction.isHorizontal, let current = selectedColumnIndex else { return }
         let target = current + direction.step
-        guard columns.indices.contains(target) else { return }
-        columns.swapAt(current, target)
+        if columns.indices.contains(target) {
+            columns.swapAt(current, target)
+        } else if wrap, columns.count == 2 {
+            columns.swapAt(0, 1)
+        } else if wrap, columns.count > 2 {
+            // Round the ring, the last column's neighbour on the right is the first one, and the
+            // first's on the left is the last: the column swaps places with it there.
+            let column = columns.remove(at: current)
+            columns.insert(column, at: direction == .right ? min(1, columns.count) : max(columns.count - 1, 0))
+        }
     }
 
     /// Moves the selected window to the bottom of the neighbouring column, even out of a stack.
-    /// Refused when that column already holds `limit` windows.
-    public mutating func stackSelected(_ direction: Direction, limit: Int) -> MoveResult {
+    /// Refused when that column already holds `limit` windows. On a ring (`wrap`), the first and last
+    /// columns are neighbours.
+    public mutating func stackSelected(_ direction: Direction, limit: Int, wrap: Bool = false) -> MoveResult {
         guard direction.isHorizontal, let window = selection, let source = selectedColumnIndex else { return .unchanged }
-        let target = source + direction.step
-        guard columns.indices.contains(target) else { return .unchanged }
+        var target = source + direction.step
+        if !columns.indices.contains(target), wrap, columns.count > 1 {
+            target = (target + columns.count) % columns.count
+        }
+        guard columns.indices.contains(target), target != source else { return .unchanged }
         guard columns[target].windows.count < limit else { return .refused }
         columns[source].removeWindow(window)
         columns[target].windows.append(window)
@@ -306,10 +340,10 @@ public struct Workspace: Equatable, Codable, Sendable {
 
     /// Left and right pop the window out of a stack, or stack a lone window into its neighbour
     /// (niri's "consume or expel"). Up and down swap it with its neighbour in the column.
-    public mutating func moveSelectedWindow(_ direction: Direction, limit: Int) -> MoveResult {
+    public mutating func moveSelectedWindow(_ direction: Direction, limit: Int, wrap: Bool = false) -> MoveResult {
         guard let window = selection, let current = selectedColumnIndex else { return .unchanged }
         if direction.isHorizontal {
-            return columns[current].windows.count > 1 ? popSelected(direction) : stackSelected(direction, limit: limit)
+            return columns[current].windows.count > 1 ? popSelected(direction) : stackSelected(direction, limit: limit, wrap: wrap)
         }
         guard let index = columns[current].windows.firstIndex(of: window),
               columns[current].windows.indices.contains(index + direction.step) else { return .unchanged }

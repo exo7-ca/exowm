@@ -35,6 +35,8 @@ public struct ConfigDocument: Equatable, Sendable {
     /// By workspace number as written, "1" to "9".
     public var workspaceLabels: [String: String] = [:]
 
+    /// "opt" or "ctrl+opt": the modifier of every default key.
+    public var keyModifier: String?
     /// Command name to key, as written: "opt+left", or "none".
     public var keys: [String: String] = [:]
     public var rules: [Rule] = []
@@ -137,6 +139,7 @@ public struct ConfigDocument: Equatable, Sendable {
             "# Keys: letters, digits, left, right, up, down, [ ] . , = - ; ' / \\ `, return, tab, space,",
             "# escape, delete, home, end, pageup, pagedown, f1-f12. \"none\" turns a command's key off.",
         ]
+        lines.append(setting("modifier", keyModifier.map(Self.quoted), default: "\"opt\"", "for every default key; \"ctrl+opt\" if ⌥ types characters on your keyboard"))
         lines += keyLines
         lines += [
             "",
@@ -164,9 +167,10 @@ public struct ConfigDocument: Equatable, Sendable {
     /// Every command in the catalog's order, then any other names the file has.
     private var keyLines: [String] {
         let entries = CommandCatalog.entries
-        let width = entries.map { $0.name.count + ($0.defaultKey ?? "none").count }.max() ?? 0
+        let modifier = keyModifier.flatMap(KeyModifier.init(rawValue:)) ?? .option
+        let width = entries.map { $0.name.count + ($0.defaultKey(modifier) ?? "none").count }.max() ?? 0
         let lines = entries.map { entry in
-            let key = keys[entry.name] ?? entry.defaultKey ?? "none"
+            let key = keys[entry.name] ?? entry.defaultKey(modifier) ?? "none"
             let prefix = keys[entry.name] == nil ? "# " : ""
             let assignment = "\(prefix)\(Self.quoted(entry.name)) = \(Self.quoted(key))"
             let padding = String(repeating: " ", count: max(width - entry.name.count - key.count + 2 + 2 - prefix.count, 2))

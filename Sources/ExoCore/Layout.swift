@@ -274,7 +274,14 @@ public enum Layout {
         var offset = workspace.scrollOffset
         if let selected = workspace.selectedColumnIndex {
             let width = widths[selected]
-            let start = ringStart(starts[selected], width: width, offset: offset, ring: ring, room: room)
+            var start = ringStart(starts[selected], width: width, offset: offset, ring: ring, room: room)
+            // The copy beside the column focused before: going right from the last column, the first
+            // comes in on the right, the shortest way round from there, even when it sits exactly
+            // halfway round the ring from the middle of the screen.
+            if let previous = workspace.previousSelection.flatMap(workspace.columnIndex(of:)), previous != selected {
+                let before = ringStart(starts[previous], width: widths[previous], offset: offset, ring: ring, room: room) + widths[previous] / 2
+                start = [start - ring, start, start + ring].min { abs($0 + width / 2 - before) < abs($1 + width / 2 - before) } ?? start
+            }
             if width >= room {
                 // Showing the left edge wins when a column is wider than the screen.
                 offset += start

@@ -2,7 +2,7 @@
 
 A personal scrolling window manager for macOS. Windows live on an endless strip of columns, each holding 1–3 windows. [DESIGN.md](DESIGN.md) has the full design.
 
-**Status: 1.7.** exowm lays out windows as a scrolling strip of columns, each holding 1–3 windows, on nine workspaces shared out between your displays. Windows glide into place on springs, and a ring marks the focused window.
+**Status: 1.8.** exowm lays out windows as a scrolling strip of columns, each holding 1–3 windows, on nine workspaces shared out between your displays. Windows glide into place on springs, and a ring marks the focused window.
 
 | Key | Action |
 |---|---|
@@ -32,6 +32,8 @@ A personal scrolling window manager for macOS. Windows live on an endless strip 
 | ⌥⇧D | Send the window to the next display, and follow it |
 | ⌥W | Workspace switcher: hold ⌥, tap W to move on (⇧W back), let go to switch |
 | ⌥Tab | Column switcher: hold ⌥, tap Tab to move along the strip, then the floating windows (⇧Tab back), let go to go there |
+
+On a keyboard layout where ⌥ types characters (German, French, Nordic…: ⌥L is @ on a German Mac keyboard), choose ⌃⌥ under **Modifier for the default keys** in Settings → Keys, or set `modifier = "ctrl+opt"` under `[keys]`: every default key then uses ⌃⌥ instead of ⌥, and keys you've set yourself stay as they are.
 
 A column holds at most 3 windows; stacking into a full one makes the focus ring blink. Scrolling, moving, stacking and resizing glide, in about a third of a second; switching workspaces is instant. `[animation]` in the config tunes the springs or turns them off, and so does macOS's Reduce Motion setting. `[border]` sets the ring's width and colour, or turns it off. The menu-bar item shows the current workspace (a label from the config, or its number) and switches workspaces from its menu; focusing a window on another workspace, by clicking it or with ⌘-Tab, switches there. With several displays, each has its own workspaces, shared out left to right (with two, 1–4 on the left and 5–9 on the right), and shows one of them: ⌥1–9 shows a workspace on its own display and takes you there. The menu-bar item then shows every display's workspace, left to right.
 
@@ -81,7 +83,7 @@ The first launch writes `~/.config/exowm/config.toml`. To bring your settings al
 | Path | What |
 |---|---|
 | `Sources/ExoCore` | Pure Swift: model, rules, layout, window motion. No AppKit, fully unit-tested. `SpringAnimation.swift` comes unchanged from OmniWM (see NOTICE). |
-| `Sources/ExoMac` | macOS glue: Accessibility observers and frame writes (one queue per app), the display clock, the focus border, window focus, hotkeys, window-server levels and corner radii. `PrivateAPIs.swift` comes unchanged from OmniWM (see NOTICE). |
+| `Sources/ExoMac` | macOS glue: Accessibility observers and frame writes (one queue per app), the display clock, the focus border, window focus, hotkeys, window-server levels and corner radii. `PrivateAPIs.swift` comes from OmniWM, its private functions now looked up at runtime (see NOTICE). |
 | `Sources/exowm` | The menu-bar app and `WindowManager`, the controller that ties it together. |
 | `Scripts/dev.sh` | Builds, bundles, signs, installs and launches the dev app. |
 | `Scripts/release.sh` | Builds, bundles, signs and zips the release app (`make release`). |

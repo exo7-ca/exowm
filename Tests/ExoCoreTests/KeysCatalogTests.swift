@@ -63,3 +63,33 @@ struct FloatingKeysTests {
         #expect(WindowDisposition.float(.chosen).label == "float: floated with ⌥T")
     }
 }
+
+@Suite("The modifier of the default keys")
+struct KeyModifierTests {
+    @Test func controlOptionTakesOverFromOption() {
+        let modifier = KeyModifier.controlOption
+        #expect(modifier.applied(to: "opt+left") == "ctrl+opt+left")
+        #expect(modifier.applied(to: "opt+shift+1") == "ctrl+opt+shift+1")
+        // Keys that already add ⌃ or ⌘ to ⌥ take all three.
+        #expect(modifier.applied(to: "ctrl+opt+tab") == "ctrl+opt+cmd+tab")
+        #expect(modifier.applied(to: "opt+cmd+right") == "ctrl+opt+cmd+right")
+        #expect(KeyModifier.option.applied(to: "opt+left") == "opt+left")
+    }
+
+    @Test func noTwoDefaultsShareAKeyEitherWay() {
+        for modifier in KeyModifier.allCases {
+            #expect(CommandCatalog.clashes(overrides: [:], modifier: modifier).isEmpty, "\(modifier)")
+        }
+    }
+
+    @Test func theConfigSetsItAndKeysSetByHandStayAsTheyAre() throws {
+        let (config, warnings) = try Config.parse("[keys]\nmodifier = \"ctrl+opt\"\n\"focus.right\" = \"opt+l\"\n")
+        #expect(warnings.isEmpty)
+        #expect(config.keyModifier == .controlOption)
+        #expect(config.keyBindings[KeyBinding.parse("ctrl+opt+left")!] == .focus(.left))
+        #expect(config.keyBindings[KeyBinding.parse("opt+left")!] == nil)
+        #expect(config.keyBindings[KeyBinding.parse("opt+l")!] == .focus(.right))
+        let (_, bad) = try Config.parse("[keys]\nmodifier = \"hyper\"\n")
+        #expect(bad == ["keys.modifier must be \"opt\" or \"ctrl+opt\""])
+    }
+}

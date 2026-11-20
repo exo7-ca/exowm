@@ -103,3 +103,90 @@ struct CircularStripTests {
         #expect(LayoutSettings().circular)
     }
 }
+
+@Suite("Moving round the ring")
+struct RingMovesTests {
+    private func strip(_ count: Int, selected: Int) -> Workspace {
+        var workspace = Workspace()
+        for index in 0 ..< count {
+            workspace.append(window(UInt32(index + 1)), width: 0.5)
+        }
+        workspace.select(window(UInt32(selected + 1)))
+        return workspace
+    }
+
+    private func order(_ workspace: Workspace) -> [UInt32] {
+        workspace.columns.map { $0.windows[0].number }
+    }
+
+    @Test func theLastColumnMovesPastTheFirst() {
+        var workspace = strip(4, selected: 3)
+        workspace.moveSelectedColumn(.right, wrap: true)
+        #expect(order(workspace) == [1, 4, 2, 3])
+        workspace = strip(4, selected: 3)
+        workspace.moveSelectedColumn(.right)
+        #expect(order(workspace) == [1, 2, 3, 4])
+    }
+
+    @Test func theFirstColumnMovesPastTheLast() {
+        var workspace = strip(4, selected: 0)
+        workspace.moveSelectedColumn(.left, wrap: true)
+        #expect(order(workspace) == [2, 3, 1, 4])
+        var two = strip(2, selected: 1)
+        two.moveSelectedColumn(.right, wrap: true)
+        #expect(order(two) == [2, 1])
+    }
+
+    @Test func theLastWindowStacksIntoTheFirstColumn() {
+        var workspace = strip(3, selected: 2)
+        #expect(workspace.stackSelected(.right, limit: 3, wrap: true) == .moved)
+        #expect(workspace.columns.map(\.windows) == [[window(1), window(3)], [window(2)]])
+        var lone = strip(3, selected: 0)
+        #expect(lone.moveSelectedWindow(.left, limit: 3, wrap: true) == .moved)
+        #expect(lone.columns.last?.windows == [window(3), window(1)])
+        var straight = strip(3, selected: 2)
+        #expect(straight.stackSelected(.right, limit: 3) == .unchanged)
+    }
+}
+
+@Suite("Round the ring with three columns")
+struct ThreeColumnRingTests {
+    /// Three half-width columns: the one off screen sits exactly halfway round the ring from the
+    /// middle of the screen.
+    private func walked(_ steps: [Int]) -> Workspace {
+        var workspace = Workspace()
+        for index in 0 ..< 3 {
+            workspace.append(window(UInt32(index + 1)), width: 0.5)
+        }
+        for step in steps {
+            workspace.select(window(UInt32(step + 1)))
+            workspace.scrollOffset = Layout.revealOffset(for: workspace, area: lg, settings: circular)
+        }
+        return workspace
+    }
+
+    @Test func goingRightFromTheLastColumnTheFirstComesInOnTheRight() {
+        let before = frames(walked([0, 1, 2]))
+        let after = frames(walked([0, 1, 2, 0]))
+        #expect(after[window(3)]!.minX < before[window(3)]!.minX)
+        #expect(isOnScreen(after[window(3)]))
+        #expect(isOnScreen(after[window(1)]))
+        #expect(after[window(1)]!.minX > after[window(3)]!.minX)
+    }
+
+    @Test func goingLeftFromTheFirstColumnTheLastComesInOnTheLeft() {
+        let after = frames(walked([2, 1, 0, 2]))
+        #expect(isOnScreen(after[window(3)]))
+        #expect(isOnScreen(after[window(1)]))
+        #expect(after[window(3)]!.minX < after[window(1)]!.minX)
+    }
+
+    @Test func goingRoundAndRoundKeepsTheOrder() {
+        for steps in [[0, 1, 2, 0, 1, 2, 0], [0, 2, 1, 0, 2, 1]] {
+            let workspace = walked(steps)
+            let laidOut = frames(workspace)
+            let selected = workspace.selection!
+            #expect(isOnScreen(laidOut[selected]), "\(steps)")
+        }
+    }
+}

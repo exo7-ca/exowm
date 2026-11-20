@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Status:** 1.7 · 2026-11-18 · living document · M0–M9 done, plus the ⌥W switcher
+> **Status:** 1.8 · 2026-11-20 · living document · M0–M9 done, plus the ⌥W switcher
 > **Licence:** GPL-2.0-only (§12)
 >
 > **❓Qn** marks an open question, listed in §13. Everything else is the current proposal and can change.
@@ -278,6 +278,8 @@ Added on 2026-11-13. Focusing a tiled window brings its app forward, so a floati
 
 The defaults copy today's OmniWM bindings (muscle memory), plus ChainYourMac-style stack and pop. Every key can be rebound in the config; commands shown with "—" have no default key. In config.toml each command has a name: `focus.left`, `move.up`, `stack.right`, `pop.left`, `column.left`, `width.next`, `width.grow`, `width.full`, `height.balance` and so on. The starter file lists every one with its default key. Commands arrive with their milestones, and only implemented ones have names.
 
+**The modifier** (added on 2026-11-20): on many keyboard layouts ⌥ with a letter or digit types a character (⌥L is @ on a German Mac keyboard, ⌥5 and ⌥6 are brackets), which exowm's keys would take away. `[keys] modifier = "ctrl+opt"`, also on the settings window's Keys tab, makes every default key use ⌃⌥ instead of ⌥; defaults that already add ⌃ or ⌘ to ⌥ (⌃⌥Tab, ⌥⌘→) take ⌃⌥⌘, so no two collide. Keys set by hand stay as written. ⌃⌥ is also VoiceOver's modifier, which only matters with VoiceOver on.
+
 | Command | Default key | Notes |
 |---|---|---|
 | Focus left / right | ⌥← / ⌥→ | Wraps at the ends |
@@ -412,10 +414,10 @@ This is a lighter version of OmniWM's pipeline (intake, world, effector, surface
 - **Core Graphics window list** (`CGWindowListCopyWindowInfo`): every window's level, owner and bounds in one call, straight from the window server. It needs no permission; only titles would need Screen Recording, and exowm reads titles through Accessibility.
 - **Carbon `RegisterEventHotKey`:** global hotkeys.
 
-**Private APIs.** These are copied from OmniWM's `PrivateAPIs.swift` and SkyLight wrappers. Every call gets a safe fallback.
+**Private APIs.** These are copied from OmniWM's `PrivateAPIs.swift` and SkyLight wrappers. Every call gets a safe fallback, and since 2026-11-20 every one is looked up at run time (`dlsym`) rather than linked: linked, a function a macOS update removed would stop exowm from starting at all, with nothing to tell the user why.
 
-- **`_AXUIElementGetWindow`:** gets a window's ID from its Accessibility element.
-- **`_SLPSSetFrontProcessWithOptions` + `SLPSPostEventRecordTo`:** focus exactly one window without bringing all of its app's windows forward.
+- **`_AXUIElementGetWindow`:** gets a window's ID from its Accessibility element. Without it exowm can't tell windows apart, so it stays paused, saying this version of macOS isn't supported yet.
+- **`_SLPSSetFrontProcessWithOptions` + `SLPSPostEventRecordTo`** (with `GetProcessForPID`): focus exactly one window without bringing all of its app's windows forward. Without them, exowm activates the app and makes the window its main one, then raises it: less precise with several windows of one app.
 - **SkyLight window list and Space layout** (`SLSCopyManagedDisplaySpaces`, `SLSCopySpacesForWindows`).
 - **SkyLight batch moves** (`SLSTransactionMoveWindowWithGroup`, `SLSMoveWindow`): **not used**.
   - OmniWM moves window positions this way instead of asking each app through Accessibility (`AXManager+FrameVisibility.swift` → `batchMoveWindows`).
@@ -535,6 +537,16 @@ Added on 2026-10-23. **Settings…** (⌘,) in the menu opens a window with a ta
 exowm uses one coordinate space everywhere: global, with the origin at the top-left of the main display and y pointing down. That is what Accessibility and SkyLight use. `NSScreen` frames (origin at the bottom-left) are converted once, at the ExoMac boundary. Mixing the two up is a classic bug.
 
 ---
+
+### 6.11 Starting at login, and after a crash
+
+Added on 2026-11-20. Windows of hidden workspaces sit just past the edge of the screen (§5). Quit and Pause bring them back; a crash or a force quit can't, and to someone who doesn't know the design those windows have vanished until exowm runs again.
+
+- **Open at Login** registers a launch agent bundled in the app (`Contents/Library/LaunchAgents/<bundle ID>.plist`, through `SMAppService.agent`), not the app itself as a login item. launchd starts exowm at login, and again whenever it exits abnormally (`KeepAlive` on unsuccessful exit): the new copy takes the parked windows back into its layout. Quit exits normally, so it stays quit. Before 1.8 Open at Login made the app a login item; that's moved to the agent at launch.
+- **launchd's copy is the one that runs:** with Open at Login on, a copy opened any other way (Finder, Spotlight, `make run`) asks launchd to start exowm (`launchctl kickstart`) and quits, so the copy that keeps running is always one launchd restarts. launchd waits 5 seconds between restarts (`ThrottleInterval`), so a crash at startup can't spin.
+- **One exowm at a time:** two copies would fight over the windows. Registering the agent starts a copy through launchd at once, and a hand-over overlaps for a moment, so a starting copy gives another up to two seconds to quit, then leaves quietly if it hasn't (exit 0, which launchd doesn't restart).
+- launchd's copy runs as `Contents/MacOS/exowm`, without the app's path: `Scripts/dev.sh` asks launchd for it when quitting the running copy.
+- Without Open at Login, nothing relaunches exowm after a crash: opening it again brings the windows back.
 
 ## 7. macOS pitfalls and how exowm handles them
 
@@ -722,3 +734,4 @@ None right now.
 - *1.5 (2026-11-13): the circular strip, now the default (§3.4), and rebalancing, ⌃⌥B (§3.16).*
 - *1.6 (2026-11-13): floating windows one key away (§3.17): in the ⌥Tab switcher, ⌥F to bring them forward in a staircase or tuck them away, ⌥T to float or tile a window. Apps that become regular after launching, like 1Password, are managed.*
 - *1.7 (2026-11-18): sending a window to another workspace takes you along, focused there (§3.10); `[workspaces] follow = false` stays.*
+- *1.8 (2026-11-20): fixes from the review before distributing: a damaged saved layout no longer crashes exowm; private functions looked up at run time (§6.4); Open at Login through a launch agent that restarts exowm after a crash (§6.11); `[keys] modifier = "ctrl+opt"` for layouts that type with ⌥ (§4); moving and stacking cross the ring's seam, and wrapping round a ring of three goes the right way (§3.4).*

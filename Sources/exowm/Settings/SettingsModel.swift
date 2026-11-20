@@ -98,6 +98,11 @@ final class SettingsModel {
 
     // MARK: Keys
 
+    /// The modifier of the default keys, as the file sets it.
+    var keyModifier: KeyModifier {
+        document.keyModifier.flatMap(KeyModifier.init(rawValue:)) ?? .option
+    }
+
     /// The next keys pressed with a modifier become the command's shortcut. Escape cancels; delete
     /// alone leaves the command without one.
     func startRecording(_ name: String) {
@@ -121,7 +126,7 @@ final class SettingsModel {
 
     /// `nil` puts the default back; "none" leaves the command without a key.
     func setKey(_ text: String?, for name: String) {
-        let defaultText = CommandCatalog.entry(named: name)?.defaultKey.flatMap(KeyBinding.parse)?.text ?? "none"
+        let defaultText = CommandCatalog.entry(named: name)?.defaultKey(keyModifier).flatMap(KeyBinding.parse)?.text ?? "none"
         update { $0.keys[name] = text == defaultText ? nil : text }
     }
 

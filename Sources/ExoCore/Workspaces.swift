@@ -35,13 +35,18 @@ public struct Workspaces: Equatable, Codable, Sendable {
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        spaces = try container.decode([Workspace].self, forKey: .spaces)
-        active = try container.decode(Int.self, forKey: .active)
-        previous = try container.decodeIfPresent(Int.self, forKey: .previous)
-        floating = try container.decode([WindowID: Int].self, forKey: .floating)
+        // A damaged file, or one from another version, mustn't crash exowm at every launch: exactly
+        // nine workspaces, and only indices among them, are taken; anything else is dropped.
+        let saved = try container.decode([Workspace].self, forKey: .spaces).prefix(Workspaces.count).map { $0.sanitized() }
+        spaces = saved + Array(repeating: Workspace(), count: Workspaces.count - saved.count)
+        let valid = 0 ..< Workspaces.count
+        let active = try container.decode(Int.self, forKey: .active)
+        self.active = valid.contains(active) ? active : 0
+        previous = try container.decodeIfPresent(Int.self, forKey: .previous).flatMap { valid.contains($0) ? $0 : nil }
+        floating = try container.decode([WindowID: Int].self, forKey: .floating).filter { valid.contains($0.value) }
         // Saved before 1.2, or not a full order: the active one first, then in order.
         let recent = try container.decodeIfPresent([Int].self, forKey: .recent) ?? []
-        self.recent = recent.sorted() == Array(0 ..< Workspaces.count) ? recent : [active] + (0 ..< Workspaces.count).filter { $0 != active }
+        self.recent = recent.sorted() == Array(valid) ? recent : [self.active] + valid.filter { $0 != self.active }
         fullWidth = try container.decodeIfPresent(Set<DisplayID>.self, forKey: .fullWidth) ?? []
     }
 

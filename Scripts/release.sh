@@ -43,6 +43,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/exowm" "$APP/Contents/MacOS/exowm"
 cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+mkdir -p "$APP/Contents/Library/LaunchAgents"
+sed -e "s/__BUNDLE_ID__/$BUNDLE_ID/g" "$ROOT/Resources/LaunchAgent.plist" > "$APP/Contents/Library/LaunchAgents/$BUNDLE_ID.plist"
 sed -e "s/__BUNDLE_ID__/$BUNDLE_ID/g" -e "s/__APP_NAME__/$APP_NAME/g" \
   "$ROOT/Resources/Info.plist" > "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy \

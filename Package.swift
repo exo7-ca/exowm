@@ -18,11 +18,9 @@ let package = Package(
         // macOS glue: Accessibility, SkyLight, displays, hotkeys, overlays, config I/O.
         .target(
             name: "ExoMac",
-            dependencies: ["ExoCore"],
-            linkerSettings: [
-                // SkyLight is private; PrivateAPIs.swift uses it to focus a single window (same flags as OmniWM).
-                .unsafeFlags(["-F/System/Library/PrivateFrameworks", "-framework", "SkyLight"]),
-            ]
+            // SkyLight is private: its functions are looked up when first needed, not linked, so a
+            // macOS without one still starts exowm (DESIGN.md §6.4).
+            dependencies: ["ExoCore"]
         ),
         // The app: menu-bar agent and controller.
         .executableTarget(name: "exowm", dependencies: ["ExoCore", "ExoMac"]),

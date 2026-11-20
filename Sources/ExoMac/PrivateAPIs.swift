@@ -1,41 +1,68 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 BarutSRB — https://github.com/OmniNull/OmniWM
 
+//
+// Modified for exowm by JF Boily, 2026-11-20: the private functions are looked up when first
+// needed instead of linked, so a macOS without one of them still starts exowm (DESIGN.md §6.4);
+// the unused IOHIDEvent declarations are gone. See NOTICE.
+
 import ApplicationServices
 import Foundation
-
-@_silgen_name("CGEventCopyIOHIDEvent")
-func CGEventCopyIOHIDEvent(_ event: CGEvent) -> Unmanaged<CFTypeRef>?
-
-@_silgen_name("IOHIDEventGetSenderID")
-func IOHIDEventGetSenderID(_ event: CFTypeRef) -> UInt64
 
 typealias SLPSMode = UInt32
 let kCPSUserGenerated: SLPSMode = 0x200
 
-@_silgen_name("_SLPSSetFrontProcessWithOptions")
-func _SLPSSetFrontProcessWithOptions(
-    _ psn: inout ProcessSerialNumber,
-    _ wid: UInt32,
-    _ mode: SLPSMode
-) -> OSStatus
+/// The private functions, or `nil` for any this macOS doesn't have. Linked directly, a missing one
+/// would stop exowm from starting at all ("symbol not found"), with nothing to tell the user why.
+enum PrivateFunctions {
+    typealias GetWindow = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
+    typealias GetProcessForPID = @convention(c) (pid_t, UnsafeMutablePointer<ProcessSerialNumber>) -> OSStatus
+    typealias SetFrontProcess = @convention(c) (UnsafeMutablePointer<ProcessSerialNumber>, UInt32, SLPSMode) -> OSStatus
+    typealias PostEventRecord = @convention(c) (UnsafeMutablePointer<ProcessSerialNumber>, UnsafeMutablePointer<UInt8>) -> OSStatus
 
-@_silgen_name("SLPSPostEventRecordTo")
-func SLPSPostEventRecordTo(
-    _ psn: inout ProcessSerialNumber,
-    _ bytes: UnsafeMutablePointer<UInt8>
-) -> OSStatus
+    static let getWindow = function("_AXUIElementGetWindow", as: GetWindow.self)
+    static let getProcessForPID = function("GetProcessForPID", as: GetProcessForPID.self)
+    static let setFrontProcess = function("_SLPSSetFrontProcessWithOptions", in: skyLight, as: SetFrontProcess.self)
+    static let postEventRecord = function("SLPSPostEventRecordTo", in: skyLight, as: PostEventRecord.self)
 
-@_silgen_name("GetProcessForPID")
-func getProcessForPID(_ pid: pid_t, _ psn: inout ProcessSerialNumber) -> OSStatus
+    /// Whether a single window can be focused through SkyLight; without, exowm activates the app and
+    /// raises the window instead.
+    static var canFocusWindows: Bool {
+        getProcessForPID != nil && setFrontProcess != nil && postEventRecord != nil
+    }
 
-@_silgen_name("_AXUIElementGetWindow")
-func _AXUIElementGetWindow(_ element: AXUIElement, _ windowId: inout CGWindowID) -> AXError
+    nonisolated(unsafe) private static let skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
+
+    /// RTLD_DEFAULT: the frameworks already loaded, ApplicationServices' among them.
+    private static func function<T>(_ name: String, in library: UnsafeMutableRawPointer? = UnsafeMutableRawPointer(bitPattern: -2), as _: T.Type) -> T? {
+        guard let library, let symbol = dlsym(library, name) else {
+            Log.app.error("this macOS has no \(name, privacy: .public)")
+            return nil
+        }
+        return unsafeBitCast(symbol, to: T.self)
+    }
+}
+
+/// Whether exowm can tell windows apart on this macOS (DESIGN.md §6.4): without it, it can't
+/// manage any.
+public var canReadWindowNumbers: Bool {
+    PrivateFunctions.getWindow != nil
+}
+
+/// A process serial number for `pid`, if this macOS can give one.
+private func processSerialNumber(_ pid: pid_t) -> ProcessSerialNumber? {
+    var psn = ProcessSerialNumber()
+    guard let getProcessForPID = PrivateFunctions.getProcessForPID, getProcessForPID(pid, &psn) == noErr else {
+        FallbackFiringRecorder.shared.note(.skylight, "getProcessForPIDFailed")
+        return nil
+    }
+    return psn
+}
 
 func getWindowId(from windowRef: AXUIElement) -> CGWindowID? {
+    guard let getWindow = PrivateFunctions.getWindow else { return nil }
     var windowId: CGWindowID = 0
-    let result = _AXUIElementGetWindow(windowRef, &windowId)
-    return result == .success ? windowId : nil
+    return getWindow(windowRef, &windowId) == .success ? windowId : nil
 }
 
 @discardableResult
@@ -122,7 +149,7 @@ private func encodeWindowFocusEventValue<Value>(
 func makeKeyWindow(psn: inout ProcessSerialNumber, windowId: UInt32) -> Bool {
     var succeeded = true
     for var eventBytes in KeyWindowEventRecord.pressAndRelease(windowId: windowId) {
-        let status = SLPSPostEventRecordTo(&psn, &eventBytes)
+        let status = PrivateFunctions.postEventRecord?(&psn, &eventBytes) ?? -1
         if status != noErr {
             succeeded = false
             FallbackFiringRecorder.shared.note(.skylight, "postEventRecordFailed")
@@ -132,13 +159,9 @@ func makeKeyWindow(psn: inout ProcessSerialNumber, windowId: UInt32) -> Bool {
 }
 
 func focusWindow(pid: pid_t, windowId: UInt32, windowRef _: AXUIElement) {
-    var psn = ProcessSerialNumber()
-    guard getProcessForPID(pid, &psn) == noErr else {
-        FallbackFiringRecorder.shared.note(.skylight, "getProcessForPIDFailed")
-        return
-    }
+    guard var psn = processSerialNumber(pid) else { return }
 
-    if _SLPSSetFrontProcessWithOptions(&psn, windowId, kCPSUserGenerated) != noErr {
+    if PrivateFunctions.setFrontProcess?(&psn, windowId, kCPSUserGenerated) != noErr {
         FallbackFiringRecorder.shared.note(.skylight, "setFrontProcessFailed")
     }
     makeKeyWindow(psn: &psn, windowId: windowId)
@@ -146,13 +169,9 @@ func focusWindow(pid: pid_t, windowId: UInt32, windowRef _: AXUIElement) {
 
 @discardableResult
 func deactivateSameAppWindow(pid: pid_t, windowId: UInt32) -> Bool {
-    var psn = ProcessSerialNumber()
-    guard getProcessForPID(pid, &psn) == noErr else {
-        FallbackFiringRecorder.shared.note(.skylight, "getProcessForPIDFailed")
-        return false
-    }
+    guard var psn = processSerialNumber(pid) else { return false }
     var eventBytes = SameAppFocusHandoffEventRecord.deactivate(windowId: windowId)
-    let succeeded = SLPSPostEventRecordTo(&psn, &eventBytes) == noErr
+    let succeeded = PrivateFunctions.postEventRecord?(&psn, &eventBytes) == noErr
     if !succeeded {
         FallbackFiringRecorder.shared.note(.skylight, "postFocusHandoffDeactivateFailed")
     }
@@ -165,18 +184,14 @@ func activateAndFocusSameAppWindow(
     windowId: UInt32,
     windowRef _: AXUIElement
 ) -> Bool {
-    var psn = ProcessSerialNumber()
-    guard getProcessForPID(pid, &psn) == noErr else {
-        FallbackFiringRecorder.shared.note(.skylight, "getProcessForPIDFailed")
-        return false
-    }
+    guard var psn = processSerialNumber(pid) else { return false }
 
     var eventBytes = SameAppFocusHandoffEventRecord.activate(windowId: windowId)
-    var succeeded = SLPSPostEventRecordTo(&psn, &eventBytes) == noErr
+    var succeeded = PrivateFunctions.postEventRecord?(&psn, &eventBytes) == noErr
     if !succeeded {
         FallbackFiringRecorder.shared.note(.skylight, "postFocusHandoffActivateFailed")
     }
-    if _SLPSSetFrontProcessWithOptions(&psn, windowId, kCPSUserGenerated) != noErr {
+    if PrivateFunctions.setFrontProcess?(&psn, windowId, kCPSUserGenerated) != noErr {
         succeeded = false
         FallbackFiringRecorder.shared.note(.skylight, "setFrontProcessFailed")
     }

@@ -254,6 +254,11 @@ final class WindowManager {
     // MARK: Managing or not
 
     private func updateManagement() {
+        guard canReadWindowNumbers else {
+            // Without the private function that names windows, exowm can't tell them apart (DESIGN.md §6.4).
+            status = .paused(reason: "this version of macOS isn't supported yet")
+            return
+        }
         if isPausedByUser || blocker != nil {
             if isManaging { stopManaging {} }
             status = .paused(reason: isPausedByUser ? nil : "\(blocker ?? "another window manager") is running")
@@ -605,12 +610,12 @@ final class WindowManager {
             relayout()
             focusSelection()
         case let .moveColumn(direction):
-            workspace.moveSelectedColumn(direction)
+            workspace.moveSelectedColumn(direction, wrap: isRing)
             relayout()
         case let .moveWindow(direction):
-            finishMove(workspace.moveSelectedWindow(direction, limit: settings.maxWindowsPerColumn))
+            finishMove(workspace.moveSelectedWindow(direction, limit: settings.maxWindowsPerColumn, wrap: isRing))
         case let .stack(direction):
-            finishMove(workspace.stackSelected(direction, limit: settings.maxWindowsPerColumn))
+            finishMove(workspace.stackSelected(direction, limit: settings.maxWindowsPerColumn, wrap: isRing))
         case let .pop(direction):
             finishMove(workspace.popSelected(direction))
         case let .cycleWidth(forward):
@@ -670,6 +675,14 @@ final class WindowManager {
             relayout()
             Log.layout.info("full-width mode \(self.workspaces.isFullWidth(self.workspaces.active) ? "on" : "off", privacy: .public)")
         }
+    }
+
+    /// Whether the workspace you're on is laid out as a ring (DESIGN.md §3.4): moves and stacking
+    /// then cross the seam too.
+    private var isRing: Bool {
+        guard let screen = screen(showing: workspaces.active) ?? mainScreen else { return false }
+        let space = workspaces.isFullWidth(workspaces.active) ? workspace.widened() : workspace
+        return Layout.ringLength(for: space, area: screen.visibleFrame, settings: settings, minimumWidths: minimumWidths) != nil
     }
 
     // MARK: Floating windows
