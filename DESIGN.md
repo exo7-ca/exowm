@@ -109,7 +109,7 @@ The model keeps these; the unit tests check the operations that could break them
 - A workspace with a single window gives it the whole working area (`single_window = "fill"`).
 - Focus wraps from the last column to the first and back (`wrap_focus`).
 - **The ring** (`circular = true`, the default). A strip wider than the screen is circular: past the last column comes the first, after a gap like any other, so going right keeps scrolling right instead of rewinding to the start. There is no end to stop at.
-  - Each column is placed at its copy round the ring nearest the middle of the screen, so the seam sits opposite the screen: the columns after the ones on screen wait on the right, those before them on the left.
+  - Each column is placed at its copy round the ring nearest the middle of the screen, so the seam sits opposite the screen: the columns after the ones on screen wait on the right, those before them on the left. The column just past each edge of the screen always waits on that side, so at the end of the strip the first column waits past it on the right, and at the start the last one waits on the left. When only one column is off the screen, it waits on the side the focus is heading.
   - A newly focused column comes in beside the one focused before, the shortest way round from there; a column exactly halfway round can't go the wrong way.
   - A column that crossed the seam while gliding comes in from the side it's on now, instead of crossing the screen.
   - Moving and stacking cross the seam too (§3.7). Focus always wraps on a ring.

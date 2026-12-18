@@ -141,10 +141,10 @@ public enum Layout {
         let starts = columnStarts(widths, gap: gap)
         let room = area.width - 2 * gap
         let ring = ringLength(settings, stripWidth: (starts.last ?? 0) + (widths.last ?? 0), room: room)
+        let onRing = ring.map { ringStarts(for: workspace, widths: widths, starts: starts, ring: $0, room: room) }
         var frames: [WindowID: CGRect] = [:]
         for (index, column) in workspace.columns.enumerated() {
-            let start = ring.map { ringStart(starts[index], width: widths[index], offset: workspace.scrollOffset, ring: $0, room: room) }
-                ?? starts[index] - workspace.scrollOffset
+            let start = onRing?[index] ?? starts[index] - workspace.scrollOffset
             let frame = rounded(CGRect(
                 x: area.minX + gap + start,
                 y: area.minY + gap,
@@ -263,6 +263,49 @@ public enum Layout {
         let centre = start + width / 2 - offset
         let lowest = room / 2 - ring / 2
         return centre - ring * ((centre - lowest) / ring).rounded(.down) - width / 2
+    }
+
+    /// Where every column starts on screen when the strip is a ring at the workspace's offset: at the
+    /// copy nearest the middle of the screen, except that the columns just past either edge of the
+    /// screen wait on that side, so scrolling on round the ring is as smooth as anywhere else. At the
+    /// end of the strip, the first column waits past it, not on the far side. When a single column is
+    /// off the screen it can only wait on one side: the side the focus is heading.
+    private static func ringStarts(
+        for workspace: Workspace, widths: [Double], starts: [Double], ring: Double, room: Double
+    ) -> [Double] {
+        var placed = widths.indices.map {
+            ringStart(starts[$0], width: widths[$0], offset: workspace.scrollOffset, ring: ring, room: room)
+        }
+        // Left to right on screen, the seam before the first: those off the screen on the left, those
+        // on it, those off it on the right.
+        let order = placed.indices.sorted { placed[$0] < placed[$1] }
+        let offLeft = order.prefix { placed[$0] + widths[$0] <= 0 }.count
+        let offRight = order.reversed().prefix { placed[$0] >= room }.count
+        guard let first = order.first, let last = order.last, offLeft + offRight < order.count else { return placed }
+
+        if offLeft + offRight == 1 {
+            switch heading(workspace, placed: placed, widths: widths, ring: ring) {
+            case .right? where offLeft == 1: placed[first] += ring
+            case .left? where offRight == 1: placed[last] -= ring
+            default: break
+            }
+        } else if offLeft == 0, offRight > 0 {
+            placed[last] -= ring
+        } else if offRight == 0, offLeft > 0 {
+            placed[first] += ring
+        }
+        return placed
+    }
+
+    /// Which way the focus went, from the column focused before to the selected one, the shortest way
+    /// round the ring; nil when it stayed in its column.
+    private static func heading(_ workspace: Workspace, placed: [Double], widths: [Double], ring: Double) -> Edge? {
+        guard let selected = workspace.selectedColumnIndex,
+              let previous = workspace.previousSelection.flatMap(workspace.columnIndex(of:)),
+              previous != selected else { return nil }
+        let step = (placed[selected] + widths[selected] / 2 - placed[previous] - widths[previous] / 2)
+            .remainder(dividingBy: ring)
+        return step > 0 ? .right : step < 0 ? .left : nil
     }
 
     /// The reveal offset on a ring: the selected column shown fully, by scrolling as little as possible

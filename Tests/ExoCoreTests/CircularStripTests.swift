@@ -81,6 +81,24 @@ struct CircularStripTests {
         #expect(right >= 1)
     }
 
+    @Test func atEitherEndTheOtherEndWaitsPastIt() {
+        // The one column off the screen is exactly halfway round the ring either way.
+        var workspace = Workspace()
+        for (index, width) in [0.75, 0.5, 0.5].enumerated() {
+            workspace.append(window(UInt32(index + 1)), width: width)
+        }
+        workspace.select(window(1))
+        workspace.scrollOffset = Layout.revealOffset(for: workspace, area: lg, settings: circular)
+        for step in [1, 2] { workspace = moved(workspace, to: step) }
+        #expect(frames(workspace)[window(1)]!.minX >= lg.maxX)
+        let wrapped = frames(moved(workspace, to: 0))
+        #expect(isOnScreen(wrapped[window(1)]))
+        #expect(wrapped[window(2)]!.minX >= lg.maxX)
+        // And back at the start, the last column waits on the left.
+        for step in [1, 0] { workspace = moved(workspace, to: step) }
+        #expect(frames(workspace)[window(3)]!.maxX <= lg.minX)
+    }
+
     @Test func aStripThatFitsDoesntScroll() {
         let workspace = moved(strip(2, selected: 1), to: 0)
         #expect(workspace.scrollOffset == 0)
@@ -179,6 +197,17 @@ struct ThreeColumnRingTests {
         #expect(isOnScreen(after[window(3)]))
         #expect(isOnScreen(after[window(1)]))
         #expect(after[window(3)]!.minX < after[window(1)]!.minX)
+    }
+
+    @Test func theColumnOffScreenWaitsWhereTheFocusIsHeading() {
+        for steps in [[0, 1, 2], [0, 1], [2, 0]] {
+            let off = frames(walked(steps)).values.filter { !isOnScreen($0) }
+            #expect(off.count == 1 && off[0].minX >= lg.maxX, "\(steps)")
+        }
+        for steps in [[2, 1, 0], [2, 1], [0, 2]] {
+            let off = frames(walked(steps)).values.filter { !isOnScreen($0) }
+            #expect(off.count == 1 && off[0].maxX <= lg.minX, "\(steps)")
+        }
     }
 
     @Test func goingRoundAndRoundKeepsTheOrder() {
