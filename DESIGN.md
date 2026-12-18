@@ -1,6 +1,6 @@
 # exowm — Design
 
-> **Version:** 1.8.2 · how exowm works, and why. [README.md](README.md) covers using it.
+> **Version:** 1.9 · how exowm works, and why. [README.md](README.md) covers using it.
 > **Licence:** GPL-2.0-only (§12)
 
 ---
@@ -659,3 +659,4 @@ Both builds are signed with a stable identity (an Apple Development certificate,
 - *1.8 (2026-11-20):* hardening before distribution: damaged saved layouts, private functions looked up at run time, restarting after a crash, the ⌃⌥ modifier, moving across the ring's seam.
 - *1.8.1 (2026-11-20):* the first release published on GitHub, built, signed and notarized there; the starter config floats Finder and System Settings.
 - *1.8.2 (2026-12-18):* at either end of the circular strip, the column from the other end waits past it, ready to come in.
+- *1.9 (2026-12-18):* updates from GitHub releases: a daily check (`[updates] check`), Check for Updates… in the menu, and an update window to install, skip or wait; settings files from older versions are rewritten without asking.
