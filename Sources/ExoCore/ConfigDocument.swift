@@ -35,6 +35,8 @@ public struct ConfigDocument: Equatable, Sendable {
     /// By workspace number as written, "1" to "9".
     public var workspaceLabels: [String: String] = [:]
 
+    public var checkForUpdates: Bool?
+
     /// "opt" or "ctrl+opt": the modifier of every default key.
     public var keyModifier: String?
     /// Command name to key, as written: "opt+left", or "none".
@@ -80,10 +82,16 @@ public struct ConfigDocument: Equatable, Sendable {
         return document
     }
 
-    /// Whether `text` is what writing this document gives, give or take spacing: if not, writing it
-    /// would lose something, like comments of your own.
+    /// Whether writing this document in place of `text` loses nothing, give or take spacing: every
+    /// line of `text` is in what's written, in the same order. A file written by an older exowm,
+    /// before a setting was added, is one; a file with comments of your own isn't.
     public func isWritten(as text: String) -> Bool {
-        Self.significant(text) == Self.significant(toml)
+        var written = Self.significant(toml)[...]
+        for line in Self.significant(text) {
+            guard let found = written.firstIndex(of: line) else { return false }
+            written = written[(found + 1)...]
+        }
+        return true
     }
 
     private static func significant(_ text: String) -> [String] {
@@ -133,6 +141,9 @@ public struct ConfigDocument: Equatable, Sendable {
             lines += numbered.map { "\(Self.quoted($0.key)) = \(Self.quoted($0.value))" }
         }
         lines += [
+            "",
+            "[updates]",
+            setting("check", checkForUpdates.map(String.init), default: "true", "look for a new release on GitHub once a day"),
             "",
             "[keys]",
             "# \"command\" = \"modifiers+key\", with modifiers ctrl, opt, shift and cmd.",

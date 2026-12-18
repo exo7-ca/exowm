@@ -295,6 +295,18 @@ struct ConfigTests {
     }
 }
 
+@Suite("Update checks")
+struct UpdateCheckConfigTests {
+    @Test func dailyChecksAreOnUnlessTheConfigTurnsThemOff() throws {
+        #expect(Config().checkForUpdates)
+        let (config, warnings) = try Config.parse("[updates]\ncheck = false\n")
+        #expect(!config.checkForUpdates)
+        #expect(warnings.isEmpty)
+        let (_, unknown) = try Config.parse("[updates]\nchannel = \"beta\"\n")
+        #expect(unknown == ["unknown setting \"updates.channel\""])
+    }
+}
+
 @Suite("Following sent windows")
 struct FollowSentWindowsTests {
     @Test func sendingAWindowTakesYouAlongUnlessTheConfigSaysNot() throws {

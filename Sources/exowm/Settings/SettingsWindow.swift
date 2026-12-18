@@ -31,6 +31,7 @@ final class SettingsWindow {
         tabs.addTabViewItem(tab("Workspaces", "square.grid.3x3", WorkspacesTab(model: model)))
         tabs.addTabViewItem(tab("Keys", "keyboard", KeysTab(model: model)))
         tabs.addTabViewItem(tab("Rules", "checklist", RulesTab(model: model)))
+        tabs.addTabViewItem(tab("Updates", "arrow.down.circle", UpdatesTab(model: model)))
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.toolbarStyle = .preference

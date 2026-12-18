@@ -27,6 +27,7 @@ private func everything() -> ConfigDocument {
     document.workspaceCount = 6
     document.followSentWindows = false
     document.workspaceLabels = ["1": "code", "6": "⚡️", "10": "nowhere"]
+    document.checkForUpdates = false
     document.keyModifier = "ctrl+opt"
     document.keys = ["focus.left": "ctrl+h", "present": "none", "no.such.command": "opt+z"]
     document.rules = [
@@ -74,6 +75,19 @@ struct ConfigDocumentTests {
         #expect(try ConfigDocument.parse(spacedOut).isWritten(as: spacedOut))
         let commented = document.toml.replacingOccurrences(of: "[border]", with: "[border]\n# my green ring")
         #expect(try !ConfigDocument.parse(commented).isWritten(as: commented))
+        let reordered = document.toml.replacingOccurrences(of: "gap = 8", with: "").replacingOccurrences(of: "[border]", with: "[border]\ngap = 8")
+        #expect(try !ConfigDocument.parse(reordered).isWritten(as: reordered))
+    }
+
+    @Test func aFileFromBeforeASettingWasAddedCanStillBeRewritten() throws {
+        // As 1.8 wrote it: no [updates] section.
+        let written = ConfigDocument.starter.toml
+        let older = written.replacingOccurrences(of: "[updates]\n", with: "")
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.hasPrefix("# check = ") }
+            .joined(separator: "\n")
+        #expect(older != written)
+        #expect(try ConfigDocument.parse(older).isWritten(as: older))
     }
 
     @Test func numbersAreWrittenShort() {

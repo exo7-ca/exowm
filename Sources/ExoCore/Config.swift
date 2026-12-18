@@ -19,6 +19,8 @@ public struct Config: Equatable, Sendable {
     public var keyModifier = KeyModifier.option
     /// Sending a window to another workspace (⌥⇧N) takes you there with it (DESIGN.md §3.10).
     public var followSentWindows = true
+    /// A release build looks for a new release once a day (DESIGN.md §6.12).
+    public var checkForUpdates = true
 
     public init() {
         var ignored: [String] = []
@@ -61,6 +63,9 @@ public struct Config: Equatable, Sendable {
         if let border = file.border {
             border.apply(to: &config.border, warnings: &warnings)
         }
+        if let check = file.updates?.check {
+            config.checkForUpdates = check
+        }
         return (config, warnings)
     }
 }
@@ -101,6 +106,7 @@ extension ConfigDocument {
         }
         document.workspaceCount = file.workspaces?.count
         document.followSentWindows = file.workspaces?.follow
+        document.checkForUpdates = file.updates?.check
         document.workspaceLabels = file.workspaces?.labels ?? [:]
         document.keys = file.keys?.bindings ?? [:]
         document.keyModifier = document.keys.removeValue(forKey: "modifier")
@@ -180,7 +186,7 @@ extension KeyedDecodingContainer<AnyKey> {
 }
 
 private struct ConfigFile: Decodable {
-    static let known: Set = ["layout", "keys", "rules", "animation", "border", "workspaces"]
+    static let known: Set = ["layout", "keys", "rules", "animation", "border", "workspaces", "updates"]
 
     var layout: LayoutSection?
     var keys: KeysSection?
@@ -188,6 +194,7 @@ private struct ConfigFile: Decodable {
     var workspaces: WorkspacesSection?
     var animation: AnimationSection?
     var border: BorderSection?
+    var updates: UpdatesSection?
     var unknownKeys: [String]
 
     init(from decoder: any Decoder) throws {
@@ -198,11 +205,13 @@ private struct ConfigFile: Decodable {
         workspaces = try container.value("workspaces")
         animation = try container.value("animation")
         border = try container.value("border")
+        updates = try container.value("updates")
         unknownKeys = container.unknownKeys(known: Self.known, prefix: "")
             + (layout?.unknownKeys ?? [])
             + (workspaces?.unknownKeys ?? [])
             + (animation?.unknownKeys ?? [])
             + (border?.unknownKeys ?? [])
+            + (updates?.unknownKeys ?? [])
             + (rules ?? []).flatMap(\.unknownKeys)
     }
 }
@@ -442,6 +451,19 @@ private struct AnimationSection: Decodable {
                 warnings.append("animation.damping_ratio must be between 0.1 and 2")
             }
         }
+    }
+}
+
+private struct UpdatesSection: Decodable {
+    static let known: Set = ["check"]
+
+    var check: Bool?
+    var unknownKeys: [String]
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: AnyKey.self)
+        check = try container.value("check")
+        unknownKeys = container.unknownKeys(known: Self.known, prefix: "updates.")
     }
 }
 

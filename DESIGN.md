@@ -341,10 +341,12 @@ Hotkeys use Carbon's `RegisterEventHotKey`, which needs no permission. A key ano
 exowm/
 ├── Package.swift
 ├── Sources/
-│   ├── ExoCore/       pure Swift, no AppKit: model, commands, layout, rules, config, springs
+│   ├── ExoCore/       pure Swift, no AppKit: model, commands, layout, rules, config, springs,
+│   │                  release versions and when to offer them
 │   ├── ExoMac/        macOS glue: Accessibility, window server, displays, hotkeys, focus,
-│   │                  border and switcher panels, config and state files, login item
-│   └── exowm/         the app: menu-bar agent, WindowManager (the controller), Settings/ (SwiftUI)
+│   │                  border and switcher panels, config and state files, login item, updates
+│   └── exowm/         the app: menu-bar agent, WindowManager (the controller), Settings/ (SwiftUI),
+│                      the updater and its window
 ├── Tests/ExoCoreTests/
 ├── Scripts/           dev.sh, release.sh, icon.swift
 ├── Resources/         Info.plist, LaunchAgent.plist, AppIcon.icns
@@ -433,7 +435,7 @@ It keeps three rules from OmniWM's pipeline:
   - A refused command (stacking into a full column) makes it blink; macOS beeps when no ring is showing.
   - 5 pt of #0091FF by default, set in `[border]`.
 - **Switchers:** a non-activating panel of cards in the middle of the focused display (§3.13, §3.15).
-- **Menu-bar item:** the app icon's three columns as a template image, with each display's workspace (§3.11); a warning or pause symbol replaces the columns while exowm isn't managing windows. Its menu: the version; Accessibility and management status; other window managers running; the config's status, with any warnings; Workspaces; Pause; Settings… (⌘,); Open Config File; Reload Config; List Windows and Open Window List; Open at Login; Quit.
+- **Menu-bar item:** the app icon's three columns as a template image, with each display's workspace (§3.11); a warning or pause symbol replaces the columns while exowm isn't managing windows. Its menu: the version; Accessibility and management status; other window managers running; the config's status, with any warnings; Workspaces; Pause; Settings… (⌘,); Check for Updates… (§6.12); Open Config File; Reload Config; List Windows and Open Window List; Open at Login; Quit.
 - exowm never manages its own windows.
 
 ### 6.8 Config and state
@@ -479,6 +481,9 @@ follow = true               # sending a window to a workspace takes you there
 [workspaces.labels]
 "1" = "code"
 
+[updates]
+check = true                # look for a new release once a day (§6.12)
+
 [keys]
 modifier = "opt"            # "opt" | "ctrl+opt" (§4)
 "width.full" = "opt+shift+m"
@@ -495,11 +500,11 @@ float = true
 
 ### 6.9 Settings window
 
-**Settings…** (⌘,) in the menu opens a window with a tab per part of config.toml: Layout, Animation, Border, Workspaces, Keys and Rules. The file stays the source of truth, for sharing and versioning.
+**Settings…** (⌘,) in the menu opens a window with a tab per part of config.toml: Layout, Animation, Border, Workspaces, Keys, Rules and Updates. The file stays the source of truth, for sharing and versioning.
 
 - **It edits the file as written** (`ConfigDocument`): each setting is either set or left at its default, and values exowm can't use are kept as they are. A control shows the default while its setting isn't set; the arrow beside a set one puts it back, which comments its line out again.
 - **Changes apply live.** A quarter of a second after the last change, the window rewrites config.toml and exowm reloads it, so the gap or the border colour changes on screen while you drag.
-- **The file is rewritten in the starter file's layout:** every setting with its explanation, defaults commented out, set values uncommented, so a change in the window is a one-line change in the file. Hand-written comments and layout don't survive that; when the file has any, the window says so and edits nothing until you allow rewriting.
+- **The file is rewritten in the starter file's layout:** every setting with its explanation, defaults commented out, set values uncommented, so a change in the window is a one-line change in the file. Hand-written comments and layout don't survive that; when the file has any, the window says so and edits nothing until you allow rewriting. A file whose every line is in the rewrite, in order, loses nothing: one written by an older exowm, before a setting was added, is rewritten without asking.
 - **Edits elsewhere show up:** when the file changes in an editor, the window follows. A file that doesn't parse can't be edited in the window; it says why and offers to open the file.
 - **Keys:** every command under a heading, with a search field, and the modifier switch (§4). Clicking a shortcut records the next keys pressed with a modifier; Esc cancels, Delete alone leaves the command without a key, and recording a command's default comments its line out again. exowm's own keys stand aside while recording (until it ends, the window closes or exowm goes to the background). A key two commands share gets a warning on both rows.
 - **Rules:** in the file's order, which matters since later rules win; each opens to edit what it matches and what it does, and moves up or down. Text fields save on Return or when you leave them, since a rule change re-applies the rules to every window. **Add rule for a window** lists the apps of the windows exowm manages: a rule for all an app's windows (its bundle ID), or for one window (its title, as an exact regular expression). A rule's workspace shows which display it's on.
@@ -514,6 +519,14 @@ exowm uses one coordinate space everywhere: global, with the origin at the top-l
 - **launchd's copy is the one that runs:** with Open at Login on, a copy opened any other way (Finder, Spotlight, `make run`) asks launchd to start exowm (`launchctl kickstart`) and quits, so the copy that keeps running is always one launchd restarts.
 - **One exowm at a time:** two copies would fight over the windows. A starting copy gives another up to two seconds to quit (a hand-over overlaps for a moment), then leaves quietly if it hasn't (exit 0, which launchd doesn't restart).
 - launchd's copy runs as `Contents/MacOS/exowm`, without the app's path: `Scripts/dev.sh` asks launchd for it when quitting the running copy.
+
+### 6.12 Updates
+
+- **Checking:** unless `[updates] check = false` (the Updates tab), a release build asks GitHub for the latest release (`api.github.com/repos/exo7-ca/exowm/releases/latest`) a minute after launch, then whenever a day has gone by since the last answer, looked at hourly so a Mac that slept catches up. Drafts, pre-releases and releases without `exowm-<version>.zip` don't count. **Check for Updates…** in the menu asks at once and always answers, "up to date" included. exowm Dev only checks when asked.
+- **Offering:** a version newer than the running one shows the update window, with the release notes: **Install and Relaunch**, **Skip This Version** (daily checks don't offer it again; asking does, and a later version is offered as usual) or **Later** (offered again at the next daily check). It's an ordinary window, not a modal alert: a modal run loop would stop the Accessibility observers, which run in the default mode, and with them window management.
+- **Installing:** the zip is downloaded next to the app (same volume), unzipped with `ditto`, and installed only if its code signature is valid, checked strictly, and satisfies the running app's designated requirement: the same bundle ID, signed by the same Developer ID team. That's also what macOS checks to keep the Accessibility permission, so an update that installs keeps it. The new app takes the old one's place with one rename (`FileManager.replaceItemAt`); the running copy goes on from the old files.
+- **Relaunching:** the running copy opens the new app as a new instance, passing its own process ID (`--after-update-of`), then quits the usual way, putting windows back on screen. The new copy waits up to 15 seconds for it to go before anything else, then starts as at any launch: with Open at Login on, it hands over to launchd (§6.11).
+- **When it can't install** (exowm Dev, a copy not signed with a Developer ID, one macOS runs from a read-only translocated place, or a folder exowm can't write to), the window offers the release page instead; so does a failed install, which leaves the app as it was.
 
 ---
 

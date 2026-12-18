@@ -11,6 +11,8 @@ enum ExoApp {
     private static let delegate = AppDelegate()
 
     static func main() {
+        // A copy started by an update waits for the one it replaces to quit (DESIGN.md §6.12).
+        UpdateInstaller.waitForReplacedCopy()
         // One exowm at a time: two would fight over the windows. A copy that's on its way out (one
         // handing over to launchd, or just quit) gets two seconds to go; if another stays, this one
         // leaves quietly, which launchd doesn't take as a reason to start it again (DESIGN.md §6.11).

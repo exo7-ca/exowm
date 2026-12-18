@@ -74,7 +74,7 @@ On the other Mac (Apple Silicon, macOS 26 or later; no Xcode needed):
 
 The first launch writes `~/.config/exowm/config.toml`. To bring your settings along, copy `~/.config/exowm-dev/config.toml` from this Mac there instead.
 
-**Updating:** run `make release` again, quit exowm from its menu (it puts every window back on screen), replace the app and open it. Builds signed with the same certificate keep the Accessibility permission. The version comes from `VERSION`; the build number counts commits, so it tells which commit a build came from.
+**Updating:** releases from GitHub update themselves: exowm checks for a new one once a day (turn that off with `[updates] check = false`, or in Settings → Updates) and whenever you choose **Check for Updates…** in its menu, and offers to install it, skip it, or wait. For a build of your own, run `make release` again, quit exowm from its menu (it puts every window back on screen), replace the app and open it. Builds signed with the same certificate keep the Accessibility permission. The version comes from `VERSION`; the build number counts commits, so it tells which commit a build came from.
 
 **Logs:** `/usr/bin/log stream --level info --predicate 'subsystem == "com.jfboily.exowm"'`.
 

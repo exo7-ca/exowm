@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let statusMenu = StatusMenu()
     private let windowManager = WindowManager()
     private let configStore = ConfigStore()
+    private let updater = Updater()
     private lazy var settingsWindow = SettingsWindow(store: configStore)
     private var terminationSignal: DispatchSourceSignal?
     private var listSignal: DispatchSourceSignal?
@@ -27,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusMenu.onTogglePause = { [weak self] in self?.togglePause() }
         statusMenu.onMenuWillOpen = { [weak self] in self?.refreshStatus() }
         statusMenu.onOpenSettings = { [weak self] in self?.settingsWindow.show() }
+        statusMenu.onCheckForUpdates = { [weak self] in self?.updater.checkNow() }
         settingsWindow.model.onRecordingChange = { [weak self] recording in self?.windowManager.isRecordingKeys = recording }
         settingsWindow.model.managedWindows = { [weak self] in self?.windowManager.managedWindows ?? [] }
         statusMenu.onOpenConfig = { [weak self] in self?.openConfig() }
@@ -34,14 +36,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowManager.onStatusChange = { [weak self] status in self?.show(status) }
         windowManager.onWorkspacesChange = { [weak self] summary in self?.show(summary) }
         statusMenu.onSelectWorkspace = { [weak self] index in self?.windowManager.showWorkspace(index) }
-        configStore.onChange = { [weak self] config in self?.windowManager.apply(config) }
+        configStore.onChange = { [weak self] config in
+            self?.windowManager.apply(config)
+            self?.updater.checksDaily = config.checkForUpdates
+        }
         configStore.onLoad = { [weak self] in
             self?.showConfigStatus()
             self?.settingsWindow.model.reloaded()
         }
         configStore.start()
         windowManager.apply(configStore.config)
+        updater.checksDaily = configStore.config.checkForUpdates
         refreshStatus()
+        updater.start()
 
         if AccessibilityPermission.isGranted(prompt: true) {
             windowManager.start()
